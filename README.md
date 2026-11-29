@@ -122,7 +122,7 @@ It is a native **Windows 10 / 11 x64** app built with Tauri and WebView2. No Ele
 
 ## Install
 
-1. Download **WinZal_1.7.8_x64-setup.exe** from the [latest release](https://github.com/Bipin223/WinZal/releases/latest).
+1. Download the latest **WinZal_x.y.z_x64-setup.exe** from the [latest release](https://github.com/Bipin223/WinZal/releases/latest).
 2. Run it. It installs for your user only; Node, Rust or administrator rights are not needed.
 3. WinZal starts with Windows. The notch appears at the top of the screen and the tray icon keeps it reachable.
 
@@ -192,7 +192,6 @@ npm install
 npm run dev        # browser preview with a fake desktop; add ?showcase or ?slow=4
 npm run tauri dev  # the real Windows app
 npm run typecheck  # TypeScript check
-npm run i18n       # find missing English strings
 ```
 
 Build a portable executable:

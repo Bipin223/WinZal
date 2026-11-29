@@ -1,10 +1,9 @@
-﻿import { Fragment, useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowClockwise,
-  Bell,
+  ArrowsClockwise,
+  BellRinging,
   BellSlash,
-  Lock,
   Moon,
   MoonStars,
   Power,
@@ -15,7 +14,6 @@ import {
   Sun,
   SunDim,
   SunHorizon,
-  type Icon,
   type IconWeight,
 } from "@phosphor-icons/react";
 import { springs } from "../../design/motion";
@@ -727,10 +725,33 @@ export function SystemRow() {
 
 type PowerAction = "lock" | "sleep" | "restart" | "shutdown";
 
-const POWER_ACTIONS: { id: PowerAction; label: string; icon: Icon; weight: IconWeight }[] = [
-  { id: "lock", label: "Lock", icon: Lock, weight: "fill" },
-  { id: "sleep", label: "Sleep", icon: Moon, weight: "fill" },
-  { id: "restart", label: "Restart", icon: ArrowClockwise, weight: "bold" },
+/** Original padlock silhouette, with the body's corners softened a touch. */
+function RoundedLock({ size = 12, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M8.4 9.4V7.3a3.6 3.6 0 0 1 7.2 0v2.1" />
+      <rect x="4.5" y="9.4" width="15" height="11.2" rx="3.2" />
+      <circle cx="12" cy="13.8" r="1.25" fill="currentColor" stroke="none" />
+      <path d="M12 15v2.2" />
+    </svg>
+  );
+}
+
+const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon; weight: IconWeight }[] = [
+  { id: "lock", label: "Lock", icon: RoundedLock, weight: "bold" },
+  { id: "sleep", label: "Sleep", icon: MoonStars, weight: "bold" },
+  { id: "restart", label: "Restart", icon: ArrowsClockwise, weight: "bold" },
   { id: "shutdown", label: "Shut down", icon: Power, weight: "bold" },
 ];
 
@@ -782,60 +803,48 @@ export function PowerActions() {
   };
 
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <div className="flex items-center rounded-full border border-white/10 bg-fill-2 p-0.5 shadow-[0_5px_14px_rgba(0,0,0,0.24)] backdrop-blur-md">
-        {POWER_ACTIONS.map(({ id, label, icon: Icon, weight }, index) => {
-          const armed = confirm === id;
-          return (
-            <Fragment key={id}>
-              {index > 0 && <span aria-hidden className="mx-0.5 h-3 w-px shrink-0 bg-separator" />}
-              <motion.button
-                type="button"
-                onClick={() => run(id)}
-                whileTap={{ scale: 0.9 }}
-                transition={springs.peek}
-                className={`relative flex size-6 items-center justify-center rounded-full transition-colors duration-150 ${
-                  armed ? "text-red" : "text-label-2"
-                }`}
-                title={armed ? t("Sure?") : t(label)}
-                aria-label={t(label)}
-              >
-                <Icon size={12} weight={weight} />
-                {armed && (
-                  <motion.span
-                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-red/45"
-                    initial={{ scale: 0.8, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={springs.peek}
-                  />
-                )}
-                {armed && (
-                  <motion.span
-                    className="absolute inset-x-1 bottom-0 h-0.5 origin-left rounded-full bg-red"
-                    initial={{ scaleX: 1 }}
-                    animate={{ scaleX: 0 }}
-                    transition={{ duration: 3, ease: "linear" }}
-                  />
-                )}
-              </motion.button>
-            </Fragment>
-          );
-        })}
-      </div>
+    <div className="flex shrink-0 items-center gap-0.5">
+      {POWER_ACTIONS.map(({ id, label, icon: Icon, weight }) => {
+        const armed = confirm === id;
+        return (
+          <motion.button
+            key={id}
+            type="button"
+            onClick={() => run(id)}
+            whileTap={{ scale: 0.9 }}
+            transition={springs.peek}
+            className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
+              armed ? "text-red" : "text-label-2 hover:text-label"
+            }`}
+            title={armed ? t("Sure?") : t(label)}
+            aria-label={t(label)}
+          >
+            <Icon size={12} weight={weight} />
+            {armed && (
+              <motion.span
+                className="absolute inset-x-0.5 bottom-0 h-0.5 origin-left rounded-full bg-red"
+                initial={{ scaleX: 1 }}
+                animate={{ scaleX: 0 }}
+                transition={{ duration: 3, ease: "linear" }}
+              />
+            )}
+          </motion.button>
+        );
+      })}
       <motion.button
         type="button"
         onClick={toggleSounds}
         whileTap={{ scale: 0.9 }}
         transition={springs.peek}
-        className={`relative flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
-          sounds === false ? "bg-fill-3 text-label" : "text-label-2"
+        className={`relative ml-0.5 flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
+          sounds === false ? "text-red" : "text-label-2 hover:text-label"
         }`}
         title={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-pressed={sounds === false}
       >
-        {sounds === false ? <BellSlash size={14} weight="fill" /> : <Bell size={14} weight="bold" />}
-        {sounds === false && <span className="pointer-events-none absolute right-1.5 bottom-1.5 size-[4px] rounded-full bg-red shadow-[0_0_5px_rgba(255,69,58,0.7)]" />}
+        {sounds === false ? <BellSlash size={13} weight="fill" /> : <BellRinging size={13} weight="bold" />}
+        {sounds === false && <span className="pointer-events-none absolute right-0.5 bottom-0.5 size-[4px] rounded-full bg-red shadow-[0_0_5px_rgba(255,69,58,0.7)]" />}
       </motion.button>
     </div>
   );

@@ -146,6 +146,7 @@ function WordProgress({
 
   useAnimationFrame(() => {
     const duration = preview ? 2.2 : Math.max(0.35, timing.current.end - timing.current.start);
+    // (the word clock below uses absolute seconds when real word times exist)
     const elapsed = preview
       ? (performance.now() / 1000) % 2.6
       : np
@@ -157,14 +158,29 @@ function WordProgress({
     froms.forEach((from, i) => {
       if (progress >= from) active = i;
     });
+    // Absolute position on the line clock, so a word can fill over its own
+    // start/end instead of stretching until the next word begins.
+    const absolute = timing.current.start + elapsed;
     words.forEach((_, i) => {
-      const from = froms[i];
-      const to = froms[i + 1] ?? 1;
-      const p = Math.min(1, Math.max(0, (progress - from) / Math.max(0.0001, to - from)));
+      let p: number;
+      const word = segments?.[i];
+      if (!preview && word) {
+        const from = word.at;
+        const to = word.end && word.end > from ? word.end : (segments?.[i + 1]?.at ?? timing.current.end);
+        p = Math.min(1, Math.max(0, (absolute - from) / Math.max(0.0001, to - from)));
+      } else {
+        const from = froms[i];
+        const to = froms[i + 1] ?? 1;
+        p = Math.min(1, Math.max(0, (progress - from) / Math.max(0.0001, to - from)));
+      }
+      // Overlapping word ends must never leave an already-sung word half filled.
+      if (i < active) p = 1;
       const el = refs.current[i];
       if (!el) return;
       el.classList.toggle("dim", i !== active);
       el.classList.toggle("hot", i === active);
+      // The specular glow band rides the fill's leading edge.
+      el.style.setProperty("--lead", p.toFixed(4));
       const fill = el.querySelector<HTMLElement>(".lab-fill");
       if (fill) {
         if (p <= 0) fill.style.clipPath = animation === "liquid" ? "inset(100% 0 0 0)" : "inset(0 100% 0 0)";
@@ -184,6 +200,9 @@ function WordProgress({
           {(animation === "fill" || animation === "liquid") && (
             <span className={`lab-fill ${animation === "fill" ? "lab-fill-right" : "lab-fill-up"}`}>{word}</span>
           )}
+          <span className="lab-lead" aria-hidden="true">
+            {word}
+          </span>
           {!segments && i < words.length - 1 ? "\u00A0" : ""}
         </span>
       ))}

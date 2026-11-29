@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useAnimationFrame, useMotionValue, useTransform } from "motion/react";
-import { ArrowUpRight, CaretDown, MusicNoteSimple, Pause, Play, SkipBack, SkipForward, Waveform } from "@phosphor-icons/react";
+import { ArrowUpRight, Bluetooth, CaretDown, Headphones, MusicNoteSimple, Pause, Play, SkipBack, SkipForward, SpeakerHigh, Waveform } from "@phosphor-icons/react";
 import { IdleRecordIcon } from "../../ui/glyphs";
 import { artwork as artworkSwap, content, springs } from "../../design/motion";
 import { useSmoothArtwork } from "./artwork";
@@ -10,6 +10,7 @@ import { flyout, toggleFlyout } from "../../notch/flyout";
 import { requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
 import { MIXER_ROW, MixerList, MixerToggle, useMixer } from "./Mixer";
+import { audioOut, loadOutputs } from "./outputs";
 import { Equalizer } from "./Equalizer";
 import { LyricEqualizer } from "./LyricVisualizer";
 import { settings, lyricTrackKey, setLyricTrackOffset } from "../../settings/store";
@@ -32,22 +33,33 @@ export function NowPlayingView() {
   const credit = useLyricCredit(np);
   const mix = useMixer();
   const [mixerOpen, setMixerOpen] = useState(false);
-  const [syncOpen, setSyncOpen] = useState(false);
-  const sessionsOpen = flyout.use().kind === "sessions";
+  const f = flyout.use();
+  const sessionsOpen = f.kind === "sessions";
+  const outputOpen = f.kind === "output";
   const source = mix.source?.name;
+  const out = audioOut.use();
+  const currentOutput = out.list.find((output) => output.id === out.current);
+  const OutIcon =
+    currentOutput?.kind === "bluetooth"
+      ? Bluetooth
+      : currentOutput?.kind === "headphones" || currentOutput?.kind === "headset"
+        ? Headphones
+        : SpeakerHigh;
 
-  // The mixer grows the notch to fit every app row, then the system volume row.
-  // The fixed header only holds the output picker; the list itself can scroll
-  // if it exceeds the available height.
+  useEffect(() => {
+    void loadOutputs();
+  }, []);
+
+  // The mixer grows the notch to fit every app row; lyric sync sits in the
+  // same dropdown where the output picker used to be.
   const rows = Math.max(1, (mix.system ? 1 : 0) + mix.apps.length);
   const creditExtra = credit ? 14 : 0;
   useEffect(() => {
-    if ((!mixerOpen && !syncOpen && !credit) || !np) return requestSize("media", null);
+    if ((!mixerOpen && !credit) || !np) return requestSize("media", null);
     const base = findTab("media")!.size;
-    const extra =
-      (mixerOpen ? rows * MIXER_ROW + 58 : syncOpen ? SYNC_ROW + 14 : 0) + creditExtra;
+    const extra = (mixerOpen ? rows * MIXER_ROW + 58 : 0) + creditExtra;
     requestSize("media", { w: base.w, h: base.h + extra });
-  }, [mixerOpen, syncOpen, rows, !!np, creditExtra, credit]);
+  }, [mixerOpen, rows, !!np, creditExtra, credit]);
   useEffect(() => () => requestSize("media", null), []);
 
   if (!np) return <Empty />;
@@ -88,7 +100,6 @@ export function NowPlayingView() {
             data-flyout-toggle
             onClick={() => {
               setMixerOpen(false);
-              setSyncOpen(false);
               toggleFlyout("sessions");
             }}
             aria-label={t("Audio sessions")}
@@ -110,34 +121,31 @@ export function NowPlayingView() {
             <div />
             <Controls playing={np.isPlaying} />
             <div className="flex min-w-0 items-center justify-end gap-1">
-              {appearance.lyricsInPill && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyncOpen((open) => !open);
-                    setMixerOpen(false);
-                  }}
-                  aria-expanded={syncOpen}
-                  aria-label={t("Lyric sync")}
-                  title={t("Lyric sync")}
-                  className={`pressable pressable-fill flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
-                    syncOpen ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"
-                  }`}
-                >
-                  <Waveform size={13} weight="bold" />
-                </button>
-              )}
+              <button
+                type="button"
+                data-flyout-toggle
+                onClick={(event) => {
+                  setMixerOpen(false);
+                  void loadOutputs();
+                  toggleFlyout("output", event.currentTarget.getBoundingClientRect().top);
+                }}
+                aria-expanded={outputOpen}
+                aria-label={t("Audio output")}
+                title={t("Audio output")}
+                className={`pressable pressable-fill flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
+                  outputOpen ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"
+                }`}
+              >
+                <OutIcon size={13} weight={currentOutput?.kind === "bluetooth" ? "bold" : "fill"} />
+              </button>
               <MixerToggle
                 open={mixerOpen}
-                onToggle={() => {
-                  setMixerOpen((open) => !open);
-                  setSyncOpen(false);
-                }}
+                onToggle={() => setMixerOpen((open) => !open)}
               />
             </div>
           </div>
           <AnimatePresence>
-            {syncOpen && <LyricSyncRow key="sync" np={np} />}
+            {mixerOpen && <LyricSyncRow key="sync" np={np} />}
             {mixerOpen && <MixerList key="mixer" data={mix} />}
           </AnimatePresence>
         </>
@@ -221,7 +229,7 @@ function LyricSyncRow({ np }: { np: NowPlaying }) {
   const nudge = (delta: number) => setLyricTrackOffset(key, value + delta);
   return (
     <motion.div
-      className="mt-2 flex items-center gap-2 rounded-[10px] bg-elevated px-2"
+      className="notch-panel mt-2 flex items-center gap-2 rounded-[10px] px-2"
       style={{ height: SYNC_ROW }}
       initial={{ opacity: 0, transform: "translateY(4px)" }}
       animate={{ opacity: 1, transform: "translateY(0px)" }}

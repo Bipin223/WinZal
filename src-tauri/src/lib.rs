@@ -58,7 +58,7 @@ pub fn fps_helper(main_pid: u32) -> ! {
 }
 
 /// WebView2 args shared by both render modes.
-const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --in-process-gpu --enable-low-end-device-mode --enable-features=NetworkServiceInProcess --js-flags=--max-old-space-size=64";
+const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --in-process-gpu --enable-low-end-device-mode --enable-features=NetworkServiceInProcess --js-flags=--max-old-space-size=64";
 
 fn render_mode_path() -> Option<std::path::PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
@@ -215,7 +215,6 @@ pub fn run() {
             clipboard::clipboard_clear,
             clipboard::clipboard_preview,
             clipboard::clipboard_paste_files,
-            taskview::task_view,
             capture::screen_capture,
             capture::screen_capture_region,
             keyboard_focus,

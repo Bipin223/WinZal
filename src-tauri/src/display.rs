@@ -389,10 +389,34 @@ fn raise_topmost(own: HWND) {
     };
 }
 
-/// Topmost overlays owned by Windows' snipping UI (Win+Shift+S). The notch
-/// stays above every other window but is inserted below this one so the
-/// selection surface and its controls are never covered.
+/// Topmost overlays owned by recorders and the snipping UI. The notch stays
+/// above normal windows but is inserted below these, so recording controls are
+/// never covered.
 fn is_recording_overlay_process(name: &str) -> bool {
+    matches!(
+        name,
+        "snippingtool.exe"
+            | "screensketch.exe"
+            | "screenclippinghost.exe"
+            | "gamebar.exe"
+            | "gamebarftserver.exe"
+            | "xboxgamebar.exe"
+            | "xboxgamebarwidgets.exe"
+            | "obs64.exe"
+            | "obs32.exe"
+            | "obs.exe"
+            | "streamlabs obs.exe"
+            | "slobs.exe"
+            | "sharex.exe"
+            | "medal.exe"
+            | "outplayed.exe"
+    )
+}
+
+/// Snipping Tool also owns a floating recording toolbar. Only its full-screen
+/// selection surface belongs above the notch; the toolbar must not hide the
+/// island until it auto-hides.
+fn is_snipping_process(name: &str) -> bool {
     matches!(name, "snippingtool.exe" | "screensketch.exe" | "screenclippinghost.exe")
 }
 
@@ -406,21 +430,24 @@ unsafe extern "system" fn find_overlay(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if hwnd == search.own || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
         return true.into();
     }
-    if !is_recording_overlay_process(&foreground_app(hwnd)) {
-        return true.into();
-    }
-    // Only the full-screen Win+Shift+S selection surface belongs above the
-    // notch. Snipping Tool's recording toolbar is also topmost, but putting the
-    // notch below it hides the island behind the toolbar until it auto-hides.
-    if !covers_monitor(hwnd, search.own) {
-        return true.into();
-    }
-    if !window_title(hwnd).to_lowercase().contains("snipping tool overlay") {
+    let app = foreground_app(hwnd);
+    if !is_recording_overlay_process(&app) {
         return true.into();
     }
     let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
     if style & WS_EX_TOPMOST.0 as isize == 0 {
         return true.into();
+    }
+    // Only the full-screen Win+Shift+S selection surface belongs above the
+    // notch. Snipping Tool's recording toolbar is also topmost, but putting the
+    // notch below it hides the island behind the toolbar until it auto-hides.
+    if is_snipping_process(&app) {
+        if !covers_monitor(hwnd, search.own) {
+            return true.into();
+        }
+        if !window_title(hwnd).to_lowercase().contains("snipping tool overlay") {
+            return true.into();
+        }
     }
     // EnumWindows goes top to bottom. Keep the last match so the notch sits
     // below every topmost recorder overlay, not just the highest one.

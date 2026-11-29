@@ -284,7 +284,7 @@ function VaultContent() {
             animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
             exit={{ opacity: 0, transition: content.exit }}
           >
-            <span className="flex items-center gap-1.5 rounded-full bg-elevated px-3 py-1 text-caption text-label-2 shadow-[0_6px_18px_rgb(0_0_0/0.45)]">
+            <span className="notch-panel flex items-center gap-1.5 rounded-full px-3 py-1 text-caption text-label-2 shadow-[0_6px_18px_rgb(0_0_0/0.45)]">
               <WarningCircle size={12} weight="bold" className="text-orange" />
               {notice}
             </span>

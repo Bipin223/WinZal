@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Camera, Check, Microphone, Pause, Play, Selection, VideoCamera } from "@phosphor-icons/react";
-import { obs, screenCapture, type ObsStatus } from "../../platform/services";
+import { Camera, Check, FolderOpen, Microphone, Pause, Play, Selection } from "@phosphor-icons/react";
+import { videoDir } from "@tauri-apps/api/path";
+import { obs, openFile, screenCapture, type ObsStatus } from "../../platform/services";
 import { navigate } from "../../notch/nav";
 import { t } from "../../i18n";
 
@@ -162,6 +163,11 @@ export function RecordingView() {
       setNote(message);
     });
   const openObs = () => run(() => obs.show());
+  const openRecordings = () => {
+    void videoDir()
+      .then((dir) => openFile(dir))
+      .catch((e) => setError(String(e)));
+  };
 
   const captureScreen = async (area = false) => {
     if (capturing) return;
@@ -216,12 +222,12 @@ export function RecordingView() {
           </div>
           <button
             type="button"
-            aria-label={t("Open OBS")}
-            title={t("Open OBS")}
-            onClick={openObs}
+            aria-label={t("Open recordings folder")}
+            title={t("Open recordings folder")}
+            onClick={() => void openRecordings()}
             className="pressable flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-1 text-label-2"
           >
-            <VideoCamera size={13} weight="bold" />
+            <FolderOpen size={13} weight="bold" />
           </button>
         </div>
 
@@ -377,7 +383,7 @@ export function RecordingView() {
         </div>
 
         {(note || error) && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-12 rounded-xl bg-black/75 px-3 py-1.5 text-center text-[10px] font-medium text-white/90 shadow-lg">
+          <div className="notch-panel pointer-events-none absolute inset-x-3 bottom-12 rounded-xl px-3 py-1.5 text-center text-[10px] font-medium text-label shadow-lg">
             {error ?? note}
           </div>
         )}

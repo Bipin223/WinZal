@@ -504,7 +504,7 @@ export function AskView() {
         </div>
 
         {historyOpen && (
-          <div className="absolute right-0 bottom-full z-40 mb-1 w-[280px] overflow-hidden rounded-[12px] bg-elevated p-1.5 shadow-2xl ring-1 ring-separator">
+          <div className="notch-panel absolute right-0 bottom-full z-40 mb-1 w-[280px] overflow-hidden rounded-[12px] p-1.5 shadow-2xl ring-1 ring-separator">
             <div className="flex items-center justify-between px-2 py-1">
               <div className="text-[10px] font-medium tracking-wide text-label-2 uppercase">{t("Saved chats")}</div>
               {saved.length > 0 && (

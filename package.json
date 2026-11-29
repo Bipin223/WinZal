@@ -1,7 +1,7 @@
 {
   "name": "winzal",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": "Bipin Rizal",
   "description": "A Windows dynamic island.",
   "license": "GPL-3.0-only",
@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "i18n": "node scripts/i18n-check.mjs",
     "bump": "node scripts/bump.mjs",
     "typecheck": "tsc -b",
     "preview": "vite preview",

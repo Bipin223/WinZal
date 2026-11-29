@@ -5,7 +5,7 @@ import { isNative } from "../platform/native";
  * data (README screenshots, launch video). Never active in the app.
  * Pure data here, so the mocks in src/platform can import it without cycles.
  */
-export const showcase = !isNative && new URLSearchParams(location.search).has("showcase");
+export const showcase = import.meta.env.DEV && !isNative && new URLSearchParams(location.search).has("showcase");
 
 function cover(a: string, b: string, c: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">

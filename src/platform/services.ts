@@ -297,6 +297,8 @@ export const display = {
 export interface LyricWordTime {
   at: number;
   text: string;
+  /** Word end when the provider supplies one; omitted/0 falls back to the next word. */
+  end?: number;
 }
 
 export interface LyricWordLine {

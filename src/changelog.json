@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.0.1",
+    "date": "2026-11-29",
+    "items": [
+      {
+        "en": "OBS Studio opens straight into normal mode from the notch: stale crash markers are cleared, duplicate launches are blocked, and recordings started outside WinZal now show the red recording dot and timer"
+      },
+      {
+        "en": "The recording chip reserves only its real dot + timer width, so the closed pill no longer grows an empty gap on the left or right"
+      },
+      {
+        "en": "Lower memory with the same animation: inactive tools load only when opened, and the closed notch pages out browser/utility caches while keeping the live renderer fully resident for smooth gaming"
+      },
+      {
+        "en": "The lyric-sync bar, output picker, Ask menu, Vault pill and other notch panels follow the active liquid-glass material without black borders or focus rings"
+      },
+      {
+        "en": "Removed the unused i18n checker and browser-preview code from the native bundle; the initial JavaScript bundle is about half the size"
+      }
+    ]
+  },
+  {
     "version": "2.0.0",
     "date": "2026-11-25",
     "items": [

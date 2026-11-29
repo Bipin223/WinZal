@@ -29,7 +29,6 @@ fn shell_task_view() -> Result<(), String> {
 
 /// Win+Tab is the shell's own Task View: live window thumbnails and virtual
 /// desktops, with all Windows behaviour included.
-#[tauri::command]
 pub fn task_view() -> Result<(), String> {
     let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
