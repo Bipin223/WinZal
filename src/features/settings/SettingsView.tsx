@@ -31,7 +31,7 @@ import { requestSize } from "../../notch/size";
 import { tabs } from "../../notch/tabs";
 import { holdOpen } from "../../notch/useNotchState";
 import { autostart, display, fetchFps, fpsHelperReady, requestToastAccess, secrets, systemControls, toastAccess, unlockFps, type ChangelogEntry, type MonitorInfo, type SecretName, type ToastAccess } from "../../platform/services";
-import { settings, updateAsk, updateSettings, type AskProvider, type Settings, type TypeRole, DEFAULT_TYPOGRAPHY } from "../../settings/store";
+import { settings, updateAsk, updateSettings, type AskProvider, type Settings, type TypeRole, type VaultLockAfter, DEFAULT_TYPOGRAPHY } from "../../settings/store";
 import { TYPE_ROLES, typeValues } from "../appearance/typography";
 import { ChatBubbleIcon } from "../../ui/ChatBubbleIcon";
 import { DiscordLogo } from "../../ui/brands";
@@ -851,6 +851,21 @@ function Privacy() {
       </Row>
       <Row label={t("Recording dots")}>
         <Switch label={t("Recording dots")} checked={s.privacyDots} onChange={(privacyDots) => updateSettings({ privacyDots })} />
+      </Row>
+      <Row label={t("Lock vault after")}>
+        <Select
+          value={String(s.vaultLockAfter)}
+          onChange={(v) => updateSettings({ vaultLockAfter: Number(v) as VaultLockAfter })}
+          options={[
+            { value: "0", label: t("Immediately") },
+            { value: "5", label: "5s" },
+            { value: "10", label: "10s" },
+            { value: "30", label: "30s" },
+            { value: "60", label: "1m" },
+            { value: "300", label: "5m" },
+          ]}
+          width="w-32"
+        />
       </Row>
     </Group>
   );

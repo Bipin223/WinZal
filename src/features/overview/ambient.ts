@@ -134,35 +134,45 @@ export function toggleWifi() {
     });
 }
 
-export function scanWifi() {
-  wifi.set((cur) => ({ ...cur, loading: true, error: null }));
+export function scanWifi(silent = false) {
+  wifi.set((cur) => ({ ...cur, loading: true, error: silent ? cur.error : null }));
   void systemControls
-    .wifiNetworks()
+    .wifiNetworks(true)
     .then((networks) => wifi.set((cur) => ({ ...cur, networks, loading: false })))
-    .catch((e) => wifi.set((cur) => ({ ...cur, error: String(e), networks: [], loading: false })));
+    .catch((e) =>
+      wifi.set((cur) => ({
+        ...cur,
+        error: silent && cur.networks ? cur.error : String(e),
+        networks: cur.networks ?? [],
+        loading: false,
+      })),
+    );
 }
 
-export async function connectWifi(network: WifiNetwork) {
-  if (wifi.get().connecting) return;
+export function openWindowsWifiPanel() {
+  closeFlyout();
+  void setPromptMode(true);
+  void systemControls.openUri("ms-availablenetworks:");
+  window.setTimeout(() => void setPromptMode(false), 15_000);
+}
+
+export async function connectWifi(network: WifiNetwork, password?: string): Promise<boolean> {
+  if (wifi.get().connecting) return false;
+  if (network.enterprise && !network.known) {
+    openWindowsWifiPanel();
+    return false;
+  }
   wifi.set((cur) => ({ ...cur, connecting: network.ssid, error: null, busy: true }));
   wifiSettle = Date.now() + 4000;
   try {
-    const net = await systemControls.wifiConnect(network.ssid);
-    wifi.set((cur) => ({ ...cur, net, connecting: null, busy: false }));
+    const net = await systemControls.wifiConnect(network.ssid, password, network.auth);
+    wifi.set((cur) => ({ ...cur, net, connecting: null, busy: false, error: null }));
+    scanWifi(true);
+    return true;
   } catch (e) {
     const message = String(e);
-    if (message.includes("not saved")) {
-      // A new network needs Windows' password UI. Drop the notch below it so
-      // the Quick Settings network panel is usable, then restore.
-      closeFlyout();
-      void setPromptMode(true);
-      void systemControls.openUri("ms-availablenetworks:");
-      window.setTimeout(() => void setPromptMode(false), 15_000);
-      wifi.set((cur) => ({ ...cur, error: null, connecting: null, busy: false }));
-    } else {
-      wifi.set((cur) => ({ ...cur, error: message, connecting: null, busy: false }));
-      scanWifi();
-    }
+    wifi.set((cur) => ({ ...cur, error: message, connecting: null, busy: false }));
+    return false;
   } finally {
     wifiSettle = Date.now() + 3000;
   }

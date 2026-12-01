@@ -14,9 +14,10 @@ import {
 import { springs } from "../design/motion";
 import { media, useNowPlaying, type MediaSession } from "../platform/media";
 import { systemControls } from "../platform/services";
+import { keyboardFocus } from "../platform/native";
 import { settings } from "../settings/store";
 import { t } from "../i18n";
-import { Switch } from "../ui/controls";
+import { Button, Switch, TextField } from "../ui/controls";
 import { SelectedDot } from "../ui/SelectedDot";
 import { closeFlyout, flyout, type FlyoutKind } from "./flyout";
 import { OutputFlyout } from "../features/now-playing/outputs";
@@ -137,8 +138,56 @@ function SettingsLink({ label, uri }: { label: string; uri: string }) {
 
 function WifiFlyout() {
   const { net, busy, networks, loading, connecting, error } = useWifiAmbient();
-  useEffect(() => scanWifi(), []);
+  const [promptSsid, setPromptSsid] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
+  const [promptError, setPromptError] = useState<string | null>(null);
+
+  useEffect(() => {
+    scanWifi(false);
+    // Auto-refresh every ~8 s while open without clearing the visible list.
+    const id = window.setInterval(() => scanWifi(true), 8_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const enabled = !!(net?.enabled ?? net?.connected);
+
+  const handleRowClick = (network: NonNullable<typeof networks>[number]) => {
+    if (connecting || network.connected) return;
+    if (network.enterprise && !network.known) {
+      void connectWifi(network);
+      return;
+    }
+    if (network.secured && !network.known) {
+      if (promptSsid === network.ssid) {
+        setPromptSsid(null);
+        setPassword("");
+        setPromptError(null);
+      } else {
+        setPromptSsid(network.ssid);
+        setPassword("");
+        setPromptError(null);
+        keyboardFocus(true);
+      }
+      return;
+    }
+    setPromptSsid(null);
+    setPassword("");
+    setPromptError(null);
+    void connectWifi(network);
+  };
+
+  const submitPassword = async (network: NonNullable<typeof networks>[number]) => {
+    if (!password || connecting) return;
+    setPromptError(null);
+    const ok = await connectWifi(network, password);
+    if (ok) {
+      setPromptSsid(null);
+      setPassword("");
+    } else {
+      setPromptError(t("Wrong password — try again"));
+    }
+  };
+
   return (
     <div className="flex max-h-[336px] flex-col">
       <Header
@@ -150,7 +199,7 @@ function WifiFlyout() {
       </Header>
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="text-[9px] font-medium tracking-[0.08em] text-label-4 uppercase">{t("Wi-Fi networks")}</span>
-        <ScanButton loading={loading} onClick={() => scanWifi()} />
+        <ScanButton loading={loading} onClick={() => scanWifi(true)} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {loading && !networks ? (
@@ -158,32 +207,84 @@ function WifiFlyout() {
         ) : networks?.length ? (
           networks.map((network) => {
             const current = network.connected;
+            const expanded = promptSsid === network.ssid;
+            const isConnecting = connecting === network.ssid;
             return (
-              <button
-                key={network.ssid}
-                type="button"
-                onClick={() => void connectWifi(network)}
-                disabled={!!connecting || current}
-                className={`flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors duration-150 ${
-                  current ? "bg-fill-2" : "hover:bg-fill-1"
-                }`}
-              >
-                <span className="flex w-3.5 shrink-0 justify-center text-label-3">
-                  <WifiHigh size={13} weight={current ? "fill" : "bold"} />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-caption text-label">{network.ssid}</span>
-                {current && <SelectedDot />}
-                {network.secured && <Lock size={9} weight="bold" className="shrink-0 text-label-4" />}
-                <span className="w-7 shrink-0 text-right text-[9px] tabular text-label-4">{network.signal}%</span>
-                {connecting === network.ssid && <span className="size-2 shrink-0 animate-pulse rounded-full bg-green" />}
-              </button>
+              <div key={network.ssid} className="rounded-[10px]">
+                <button
+                  type="button"
+                  onClick={() => handleRowClick(network)}
+                  disabled={!!connecting || current}
+                  className={`flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left transition-colors duration-150 ${
+                    current || expanded ? "bg-fill-2" : "hover:bg-fill-1"
+                  }`}
+                >
+                  <span className="flex w-3.5 shrink-0 justify-center text-label-3">
+                    <WifiHigh size={13} weight={current ? "fill" : "bold"} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-caption text-label">{network.ssid}</span>
+                  {current && <SelectedDot />}
+                  {network.auth && network.auth !== "Open" && (
+                    <span className="shrink-0 rounded bg-fill-1 px-1 py-0.5 text-[8px] font-medium tracking-wide text-label-4 uppercase">
+                      {network.auth}
+                    </span>
+                  )}
+                  {network.secured && <Lock size={9} weight="bold" className="shrink-0 text-label-4" />}
+                  <span className="w-7 shrink-0 text-right text-[9px] tabular text-label-4">{network.signal}%</span>
+                  {isConnecting && <span className="size-2 shrink-0 animate-pulse rounded-full bg-green" />}
+                </button>
+                <AnimatePresence initial={false}>
+                  {expanded && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto", transition: springs.snappy }}
+                      exit={{ opacity: 0, height: 0, transition: { duration: 0.14 } }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-1 mb-1.5 flex flex-col gap-1.5 rounded-[10px] bg-fill-1 px-2 py-2">
+                        <TextField
+                          value={password}
+                          onChange={(v) => {
+                            setPassword(v);
+                            if (promptError) setPromptError(null);
+                          }}
+                          secret
+                          autoFocus
+                          placeholder={t("Network password")}
+                          width="w-full"
+                          onSubmit={() => void submitPassword(network)}
+                        />
+                        {promptError && <div className="text-[9px] leading-[12px] text-red">{promptError}</div>}
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            onClick={() => {
+                              setPromptSsid(null);
+                              setPassword("");
+                              setPromptError(null);
+                            }}
+                          >
+                            {t("Cancel")}
+                          </Button>
+                          <Button
+                            primary
+                            disabled={!password || !!connecting}
+                            onClick={() => void submitPassword(network)}
+                          >
+                            {isConnecting ? t("Connecting…") : t("Connect")}
+                          </Button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             );
           })
         ) : (
           <EmptyRow>{t("No Wi-Fi networks found")}</EmptyRow>
         )}
       </div>
-      <ErrorRow error={error} />
+      <ErrorRow error={promptSsid ? null : error} />
       <SettingsLink label={t("Wi-Fi settings")} uri="ms-settings:network-wifi" />
     </div>
   );

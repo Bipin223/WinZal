@@ -1,4 +1,5 @@
 ﻿import { createStore } from "../lib/store";
+import { isNative } from "../platform/native";
 import type { MotionStyle } from "../design/motion";
 import type { AlarmDuration, AlarmSound } from "../lib/sound";
 import { isClockStyle, type ClockStyle } from "../notch/clockStyles";
@@ -18,6 +19,7 @@ export type TypeAxis = { size: number; weight: number };
 
 /** Lyric entrance effects; `word` is the retained original. */
 export type UiFont = "inter" | "onest" | "system" | "mono";
+export type VaultLockAfter = 0 | 5 | 10 | 30 | 60 | 300;
 
 export type LyricAnimation =
   | "word"
@@ -83,6 +85,8 @@ export interface Settings {
   };
   /** Dots like on iPhone: mic/camera (green) or screen recording (red) in use. */
   privacyDots: boolean;
+  /** Seconds after leaving the Vault tab before auto-locking (0 = immediately). */
+  vaultLockAfter: VaultLockAfter;
   /** Windows toasts + island notification cards. Off stops the native listener. */
   notifications: boolean;
   /** Hide Windows' own toast banner; notifications stay in the center for WinZal. */
@@ -223,7 +227,8 @@ export const TOOL_IDS = [
   "vault",
 ] as const;
 
-const DEFAULT_OFF = new Set<string>(["discord", "vault"]);
+/** In browser/localhost preview, keep Vault and Discord enabled by default for quick testing. */
+const DEFAULT_OFF = isNative ? new Set<string>(["discord", "vault"]) : new Set<string>();
 
 const defaults: Settings = {
   openMode: "hover",
@@ -261,6 +266,7 @@ const defaults: Settings = {
   },
   typography: { ...DEFAULT_TYPOGRAPHY },
   privacyDots: true,
+  vaultLockAfter: 10,
   appearance: {
     accent: "auto",
     material: "solid",
@@ -360,6 +366,9 @@ settings.set((s) => {
     ...defaults,
     ...s,
     hideWindowsBanners: s.hideWindowsBanners !== false,
+    vaultLockAfter: ([0, 5, 10, 30, 60, 300] as const).includes(s.vaultLockAfter as VaultLockAfter)
+      ? (s.vaultLockAfter as VaultLockAfter)
+      : defaults.vaultLockAfter,
     profile: {
       name: s.profile?.name ?? "",
       photo: s.profile?.photo ?? "",

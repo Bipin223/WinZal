@@ -702,12 +702,16 @@ body {
 [data-material="liquid"] .notch-panel {
   background: linear-gradient(
     180deg,
-    rgb(255 255 255 / 0.16) 0%,
-    rgb(255 255 255 / 0.05) 18%,
-    rgb(0 0 0 / 0.22) 100%
+    rgb(255 255 255 / 0.14) 0%,
+    rgb(255 255 255 / 0.05) 45%,
+    rgb(255 255 255 / 0.02) 100%
   );
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
-  backdrop-filter: blur(18px) saturate(1.15);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(255 255 255 / 0.06);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
 }
 [data-surface="light"] .notch-panel {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65);
@@ -808,4 +812,10 @@ button:focus-visible {
   .charging-wave-slow {
     animation: none;
   }
+}
+
+/* Hide Edge / WebView2 built-in password reveal & clear icons so only WinZal's eye shows. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
 }

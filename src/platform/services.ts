@@ -547,6 +547,8 @@ export interface WifiNetwork {
   secured: boolean;
   connected: boolean;
   known: boolean;
+  auth: string;
+  enterprise: boolean;
 }
 
 export interface BluetoothPeer {
@@ -590,9 +592,11 @@ const mockBrightness: BrightnessState = { level: 70, supported: true };
 const mockNetwork: NetworkState = { connected: true, wifi: true, name: "Home", enabled: true };
 const mockBluetooth: BluetoothState = { available: true, on: false };
 const mockWifiNetworks: WifiNetwork[] = [
-  { ssid: "Home", signal: 92, secured: true, connected: true, known: true },
-  { ssid: "Cafe", signal: 61, secured: true, connected: false, known: true },
-  { ssid: "Guest", signal: 38, secured: false, connected: false, known: false },
+  { ssid: "Home", signal: 92, secured: true, connected: true, known: true, auth: "WPA3", enterprise: false },
+  { ssid: "Studio_5G", signal: 78, secured: true, connected: false, known: false, auth: "WPA2", enterprise: false },
+  { ssid: "Cafe", signal: 61, secured: true, connected: false, known: true, auth: "WPA2", enterprise: false },
+  { ssid: "Campus-802.1X", signal: 54, secured: true, connected: false, known: false, auth: "Enterprise", enterprise: true },
+  { ssid: "Guest", signal: 38, secured: false, connected: false, known: false, auth: "Open", enterprise: false },
 ];
 const mockBluetoothPeers: BluetoothPeer[] = [
   { name: "WH-1000XM5", address: 1, connected: false },
@@ -798,12 +802,16 @@ export const systemControls = {
     mockBluetooth.on = on;
     return Promise.resolve({ ...mockBluetooth });
   },
-  wifiNetworks: (): Promise<WifiNetwork[]> =>
-    isNative ? invoke<WifiNetwork[]>("wifi_networks") : Promise.resolve(mockWifiNetworks.map((n) => ({ ...n }))),
-  wifiConnect: (ssid: string): Promise<NetworkState> => {
-    if (isNative) return invoke<NetworkState>("wifi_connect", { ssid });
+  wifiNetworks: (rescan = true): Promise<WifiNetwork[]> =>
+    isNative ? invoke<WifiNetwork[]>("wifi_networks", { rescan }) : Promise.resolve(mockWifiNetworks.map((n) => ({ ...n }))),
+  wifiConnect: (ssid: string, password?: string, auth?: string): Promise<NetworkState> => {
+    if (isNative) return invoke<NetworkState>("wifi_connect", { ssid, password: password ?? null, auth: auth ?? null });
     const network = mockWifiNetworks.find((n) => n.ssid === ssid);
+    if (password !== undefined && password !== "winzal2026") {
+      return Promise.reject("Wrong password — could not connect");
+    }
     if (network) {
+      network.known = true;
       mockWifiNetworks.forEach((n) => (n.connected = n.ssid === ssid));
       mockNetwork.connected = true;
       mockNetwork.enabled = true;

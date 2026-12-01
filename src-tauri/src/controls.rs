@@ -14,7 +14,11 @@ use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::core::Interface;
+use windows::Win32::Media::Audio::{
+    eConsole, eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
+    ISimpleAudioVolume, MMDeviceEnumerator,
+};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
 
 const NOTIFICATION_SETTINGS: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
@@ -307,12 +311,43 @@ pub fn notification_sound_get() -> Result<bool, String> {
     }
 }
 
+/// Mute or unmute Windows' "System Sounds" WASAPI session without touching any
+/// game, music, or background app audio streams.
+fn set_system_sounds_muted(muted: bool) {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(devices): windows::core::Result<IMMDeviceEnumerator> =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        else {
+            return;
+        };
+        let Ok(endpoint) = devices.GetDefaultAudioEndpoint(eRender, eConsole) else { return };
+        let Ok(manager): windows::core::Result<IAudioSessionManager2> = endpoint.Activate(CLSCTX_ALL, None) else {
+            return;
+        };
+        let Ok(list) = manager.GetSessionEnumerator() else { return };
+        let Ok(count) = list.GetCount() else { return };
+        for i in 0..count {
+            let Ok(control) = list.GetSession(i) else { continue };
+            let Ok(control2) = control.cast::<IAudioSessionControl2>() else { continue };
+            if control2.IsSystemSoundsSession() == windows::Win32::Foundation::S_OK {
+                if let Ok(volume) = control2.cast::<ISimpleAudioVolume>() {
+                    let _ = volume.SetMute(muted, std::ptr::null());
+                }
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub fn notification_sound_set(enabled: bool) -> Result<bool, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let (key, _) = hkcu.create_subkey(NOTIFICATION_SETTINGS).map_err(|e| e.to_string())?;
     key.set_value(NOTIFICATION_SOUND, &(if enabled { 1u32 } else { 0u32 }))
         .map_err(|e| e.to_string())?;
+    // Also mute/unmute Windows' System Sounds WASAPI session so notification chimes
+    // are silenced immediately while games, music, and other apps keep playing.
+    set_system_sounds_muted(!enabled);
     Ok(enabled)
 }
 

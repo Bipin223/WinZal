@@ -19,8 +19,16 @@ use windows::Win32::Devices::Bluetooth::{
 };
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, LPARAM, WPARAM};
 use windows::Win32::NetworkManagement::WiFi::{
-    dot11_BSS_type_any, wlan_connection_mode_profile, WlanCloseHandle, WlanConnect, WlanEnumInterfaces, WlanFreeMemory,
-    WlanOpenHandle, WlanScan, WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO_LIST,
+    dot11_BSS_type_any, wlan_connection_mode_profile, wlan_interface_state_connected,
+    wlan_intf_opcode_current_connection, WlanCloseHandle, WlanConnect, WlanDeleteProfile,
+    WlanEnumInterfaces, WlanFreeMemory, WlanGetAvailableNetworkList, WlanGetProfileList,
+    WlanOpenHandle, WlanQueryInterface, WlanScan, WlanSetProfile, DOT11_AUTH_ALGO_80211_OPEN,
+    DOT11_AUTH_ALGO_80211_SHARED_KEY, DOT11_AUTH_ALGO_RSNA, DOT11_AUTH_ALGO_RSNA_PSK,
+    DOT11_AUTH_ALGO_WPA, DOT11_AUTH_ALGO_WPA3,
+    DOT11_AUTH_ALGO_WPA3_ENT_192, DOT11_AUTH_ALGO_WPA3_SAE, DOT11_AUTH_ALGO_WPA_PSK,
+    DOT11_AUTH_ALGORITHM, WLAN_AVAILABLE_NETWORK_CONNECTED, WLAN_AVAILABLE_NETWORK_HAS_PROFILE,
+    WLAN_AVAILABLE_NETWORK_LIST, WLAN_CONNECTION_ATTRIBUTES, WLAN_CONNECTION_PARAMETERS,
+    WLAN_INTERFACE_INFO_LIST, WLAN_PROFILE_INFO_LIST,
 };
 use windows::Win32::System::Power::{
     GetSystemPowerStatus, PowerSetActiveScheme, SetSuspendState, SYSTEM_POWER_STATUS,
@@ -94,39 +102,17 @@ fn set_radio(kind: RadioKind, on: bool) -> Result<bool, String> {
     }
 }
 
-/// Wi-Fi status through `netsh`: no COM/WinRT, no admin, no extra memory.
-/// The SSID line is the most locale-stable part of the output.
+/// Wi-Fi status via native WinRT radio + WLAN API (no `netsh` subprocess).
 fn network_status() -> Network {
-    // WinRT is the primary source, but its radio list can be briefly unavailable
-    // after resume. `netsh` also prints the software radio state, so use it as a
-    // fallback instead of showing the tile as Off while Wi-Fi is still on.
-    let mut enabled = radio_state(RadioKind::WiFi).map(|state| state == RadioState::On);
-    let out = Command::new("netsh")
-        .args(["wlan", "show", "interfaces"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-
-    if let Ok(out) = out {
-        let text = String::from_utf8_lossy(&out.stdout);
-        for line in text.lines() {
-            let line = line.trim();
-            let lower = line.to_ascii_lowercase();
-            if lower == "software on" {
-                enabled = Some(true);
-            } else if lower == "software off" {
-                enabled = Some(false);
-            }
-            if let Some(rest) = line.strip_prefix("SSID") {
-                if let Some((_, value)) = rest.split_once(':') {
-                    let name = value.trim();
-                    if !name.is_empty() {
-                        return Network { connected: true, wifi: true, name: name.to_string(), enabled: enabled.unwrap_or(true) };
-                    }
-                }
-            }
+    let enabled = radio_state(RadioKind::WiFi).map(|state| state == RadioState::On);
+    if let Ok((client, guid)) = unsafe { wlan_open_first() } {
+        let ssid = wlan_connected_ssid(client, &guid);
+        let _ = unsafe { WlanCloseHandle(client, None) };
+        if let Some(name) = ssid {
+            return Network { connected: true, wifi: true, name, enabled: enabled.unwrap_or(true) };
         }
+        return Network { connected: false, wifi: false, name: String::new(), enabled: enabled.unwrap_or(true) };
     }
-
     Network { connected: false, wifi: false, name: String::new(), enabled: enabled.unwrap_or(false) }
 }
 
@@ -157,92 +143,193 @@ pub async fn wifi_set(on: bool) -> Result<Network, String> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WifiNetwork {
     ssid: String,
     signal: u32,
     secured: bool,
     connected: bool,
     known: bool,
+    /// Human-readable auth type: "Open", "WPA2", "WPA3", "WPA", "Enterprise", "WEP", "Secured".
+    auth: String,
+    /// True for Enterprise (802.1X) or WEP networks that should fall back to Windows' panel.
+    enterprise: bool,
 }
 
-fn wifi_profiles() -> Vec<String> {
-    let out = Command::new("netsh")
-        .args(["wlan", "show", "profiles"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    let mut profiles = Vec::new();
-    if let Ok(out) = out {
-        let text = String::from_utf8_lossy(&out.stdout);
-        for line in text.lines() {
-            // Profile rows are indented and look like "    All User Profile : Name"
-            // in every Windows language. Reading the value after the first colon
-            // avoids depending on the localized label.
-            if !(line.starts_with(' ') || line.starts_with('\t')) {
-                continue;
-            }
-            let Some((_, value)) = line.split_once(':') else { continue };
-            let value = value.trim();
-            if !value.is_empty() && value != "<None>" {
-                profiles.push(value.to_string());
-            }
+fn auth_info(algo: DOT11_AUTH_ALGORITHM, security_enabled: bool) -> (bool, &'static str, bool) {
+    if !security_enabled || algo == DOT11_AUTH_ALGO_80211_OPEN {
+        return (false, "Open", false);
+    }
+    if algo == DOT11_AUTH_ALGO_WPA3_SAE {
+        (true, "WPA3", false)
+    } else if algo == DOT11_AUTH_ALGO_RSNA_PSK {
+        (true, "WPA2", false)
+    } else if algo == DOT11_AUTH_ALGO_WPA_PSK {
+        (true, "WPA", false)
+    } else if algo == DOT11_AUTH_ALGO_RSNA
+        || algo == DOT11_AUTH_ALGO_WPA
+        || algo == DOT11_AUTH_ALGO_WPA3
+        || algo.0 == 11
+        || algo == DOT11_AUTH_ALGO_WPA3_ENT_192
+    {
+        (true, "Enterprise", true)
+    } else if algo == DOT11_AUTH_ALGO_80211_SHARED_KEY {
+        (true, "WEP", true)
+    } else {
+        (true, "Secured", false)
+    }
+}
+
+fn wide_buf_to_string(buf: &[u16]) -> String {
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..len])
+}
+
+/// Open the WLAN client handle and return the first wireless interface GUID.
+unsafe fn wlan_open_first() -> Result<(HANDLE, GUID), String> {
+    let mut negotiated = 0u32;
+    let mut client = HANDLE::default();
+    let status = WlanOpenHandle(2, None, &mut negotiated, &mut client);
+    if status != 0 {
+        return Err(format!("wlan-open:{status}"));
+    }
+    let mut list: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
+    let status = WlanEnumInterfaces(client, None, &mut list);
+    if status != 0 || list.is_null() {
+        let _ = WlanCloseHandle(client, None);
+        return Err(format!("wlan-interfaces:{status}"));
+    }
+    let count = (*list).dwNumberOfItems as usize;
+    let interfaces = std::slice::from_raw_parts((*list).InterfaceInfo.as_ptr(), count);
+    let guid = interfaces.first().map(|i| i.InterfaceGuid);
+    WlanFreeMemory(list as *const _);
+    match guid {
+        Some(g) => Ok((client, g)),
+        None => {
+            let _ = WlanCloseHandle(client, None);
+            Err("wlan-no-interface".into())
         }
     }
-    profiles
 }
 
-/// Visible Wi-Fi networks for the notch's dropdown. Reading only; no admin.
-#[tauri::command]
-pub async fn wifi_networks() -> Result<Vec<WifiNetwork>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        wlan_scan();
-        std::thread::sleep(Duration::from_millis(1200));
-        let out = Command::new("netsh")
-            .args(["wlan", "show", "networks", "mode=bssid"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        let profiles = wifi_profiles();
-        let current = network_status();
+/// Saved Windows WLAN profiles via native `WlanGetProfileList` (no `netsh` parsing).
+fn wifi_profiles_native(client: HANDLE, guid: &GUID) -> Vec<String> {
+    unsafe {
+        let mut list: *mut WLAN_PROFILE_INFO_LIST = std::ptr::null_mut();
+        if WlanGetProfileList(client, guid, None, &mut list) != 0 || list.is_null() {
+            return Vec::new();
+        }
+        let count = (*list).dwNumberOfItems as usize;
+        let entries = std::slice::from_raw_parts((*list).ProfileInfo.as_ptr(), count);
+        let profiles = entries
+            .iter()
+            .map(|p| wide_buf_to_string(&p.strProfileName))
+            .filter(|s| !s.is_empty())
+            .collect();
+        WlanFreeMemory(list as *const _);
+        profiles
+    }
+}
 
-        let mut found: Vec<WifiNetwork> = Vec::new();
-        let mut ssid: Option<String> = None;
-        let mut secured = true;
-        let mut signal = 0u32;
-
-        let flush = |name: Option<String>, secured: bool, signal: u32, found: &mut Vec<WifiNetwork>| {
-            let Some(name) = name else { return };
-            if name.is_empty() || found.iter().any(|n| n.ssid == name) {
-                return;
-            }
-            let connected = current.connected && current.name == name;
-            let known = profiles.iter().any(|p| p.eq_ignore_ascii_case(&name));
-            found.push(WifiNetwork { ssid: name, signal, secured, connected, known });
+/// Currently connected SSID via native `WlanQueryInterface`.
+fn wlan_connected_ssid(client: HANDLE, guid: &GUID) -> Option<String> {
+    unsafe {
+        let mut size = 0u32;
+        let mut data: *mut std::ffi::c_void = std::ptr::null_mut();
+        let status = WlanQueryInterface(
+            client,
+            guid,
+            wlan_intf_opcode_current_connection,
+            None,
+            &mut size,
+            &mut data,
+            None,
+        );
+        if status != 0 || data.is_null() {
+            return None;
+        }
+        let attrs = &*(data as *const WLAN_CONNECTION_ATTRIBUTES);
+        let result = if attrs.isState == wlan_interface_state_connected {
+            let ssid = &attrs.wlanAssociationAttributes.dot11Ssid;
+            let len = (ssid.uSSIDLength as usize).min(ssid.ucSSID.len());
+            let name = String::from_utf8_lossy(&ssid.ucSSID[..len]).trim().to_string();
+            (!name.is_empty()).then_some(name)
+        } else {
+            None
         };
+        WlanFreeMemory(data as *const _);
+        result
+    }
+}
 
-        for line in text.lines() {
-            let line = line.trim();
-            if let Some(rest) = line.strip_prefix("SSID ") {
-                flush(ssid.take(), secured, signal, &mut found);
-                secured = true;
-                signal = 0;
-                ssid = rest.split_once(':').map(|(_, value)| value.trim().to_string());
-            } else if ssid.is_some() {
-                if let Some((_, value)) = line.split_once(':') {
-                    let value = value.trim();
-                    if line.starts_with("Authentication") {
-                        secured = !value.eq_ignore_ascii_case("open");
-                    } else if signal == 0 {
-                        // The signal row is "Signal : 86%" in English and has the
-                        // same "%" value in localized builds.
-                        if let Some(percent) = value.strip_suffix('%') {
-                            signal = percent.trim().parse().unwrap_or(0);
-                        }
-                    }
+/// Visible Wi-Fi networks via the native Windows WLAN API (accurate security,
+/// profile status, connected state, signal strength and auth type).
+#[tauri::command]
+pub async fn wifi_networks(rescan: Option<bool>) -> Result<Vec<WifiNetwork>, String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        let (client, guid) = wlan_open_first()?;
+        if rescan.unwrap_or(true) {
+            let _ = WlanScan(client, &guid, None, None, None);
+            std::thread::sleep(Duration::from_millis(450));
+        }
+
+        let profiles = wifi_profiles_native(client, &guid);
+        let connected_ssid = wlan_connected_ssid(client, &guid);
+
+        let mut list: *mut WLAN_AVAILABLE_NETWORK_LIST = std::ptr::null_mut();
+        let status = WlanGetAvailableNetworkList(client, &guid, 0, None, &mut list);
+        if status != 0 || list.is_null() {
+            let _ = WlanCloseHandle(client, None);
+            return Err(format!("wlan-list:{status}"));
+        }
+
+        let count = (*list).dwNumberOfItems as usize;
+        let entries = std::slice::from_raw_parts((*list).Network.as_ptr(), count);
+        let mut found: Vec<WifiNetwork> = Vec::new();
+
+        for net in entries {
+            let ssid_len = (net.dot11Ssid.uSSIDLength as usize).min(net.dot11Ssid.ucSSID.len());
+            if ssid_len == 0 {
+                continue;
+            }
+            let ssid = String::from_utf8_lossy(&net.dot11Ssid.ucSSID[..ssid_len]).to_string();
+            if ssid.trim().is_empty() {
+                continue;
+            }
+            let (secured, auth, enterprise) = auth_info(net.dot11DefaultAuthAlgorithm, net.bSecurityEnabled.as_bool());
+            let signal = net.wlanSignalQuality.min(100);
+            let flags = net.dwFlags;
+            let connected = (flags & WLAN_AVAILABLE_NETWORK_CONNECTED) != 0
+                || connected_ssid.as_deref() == Some(ssid.as_str());
+            let profile_name = wide_buf_to_string(&net.strProfileName);
+            let known = (flags & WLAN_AVAILABLE_NETWORK_HAS_PROFILE) != 0
+                || !profile_name.is_empty()
+                || profiles.iter().any(|p| p.eq_ignore_ascii_case(&ssid));
+
+            if let Some(existing) = found.iter_mut().find(|n| n.ssid == ssid) {
+                existing.connected |= connected;
+                existing.known |= known;
+                if signal > existing.signal {
+                    existing.signal = signal;
                 }
+                if existing.auth == "WPA2" && auth == "WPA3" {
+                    existing.auth = auth.to_string();
+                }
+            } else {
+                found.push(WifiNetwork {
+                    ssid,
+                    signal,
+                    secured,
+                    connected,
+                    known,
+                    auth: auth.to_string(),
+                    enterprise,
+                });
             }
         }
-        flush(ssid.take(), secured, signal, &mut found);
+
+        WlanFreeMemory(list as *const _);
+        let _ = WlanCloseHandle(client, None);
 
         found.sort_by(|a, b| {
             b.connected
@@ -256,82 +343,187 @@ pub async fn wifi_networks() -> Result<Vec<WifiNetwork>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Connect the first wireless interface using Windows' WLAN API. This is the
-/// same path the taskbar uses and avoids `netsh` profile/quoting quirks.
-fn wlan_connect(profile: &str) -> Result<(), String> {
-    unsafe {
-        let mut negotiated = 0u32;
-        let mut client = HANDLE::default();
-        let status = WlanOpenHandle(2, None, &mut negotiated, &mut client);
-        if status != 0 {
-            return Err(format!("wlan-open:{status}"));
+fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
         }
-        let mut list: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
-        let status = WlanEnumInterfaces(client, None, &mut list);
-        if status != 0 || list.is_null() {
-            let _ = WlanCloseHandle(client, None);
-            return Err(format!("wlan-interfaces:{status}"));
+    }
+    out
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02X}");
+    }
+    out
+}
+
+fn build_wlan_profile_xml(ssid: &str, password: Option<&str>, auth: Option<&str>) -> String {
+    let ssid_xml = xml_escape(ssid);
+    let ssid_hex = hex_encode(ssid.as_bytes());
+    let security = match password {
+        Some(pass) => {
+            let auth_tag = match auth.unwrap_or("WPA2") {
+                "WPA3" => "WPA3SAE",
+                "WPA" => "WPAPSK",
+                _ => "WPA2PSK",
+            };
+            let pass_xml = xml_escape(pass);
+            format!(
+                r#"<authEncryption>
+                <authentication>{auth_tag}</authentication>
+                <encryption>AES</encryption>
+                <useOneX>false</useOneX>
+            </authEncryption>
+            <sharedKey>
+                <keyType>passPhrase</keyType>
+                <protected>false</protected>
+                <keyMaterial>{pass_xml}</keyMaterial>
+            </sharedKey>"#
+            )
         }
-        let count = (*list).dwNumberOfItems as usize;
-        let interfaces = std::slice::from_raw_parts((*list).InterfaceInfo.as_ptr(), count);
-        let Some(interface) = interfaces.first() else {
-            WlanFreeMemory(list as *const _);
-            let _ = WlanCloseHandle(client, None);
-            return Err("wlan-no-interface".into());
-        };
-        let wide: Vec<u16> = profile.encode_utf16().chain(Some(0)).collect();
-        let params = WLAN_CONNECTION_PARAMETERS {
-            wlanConnectionMode: wlan_connection_mode_profile,
-            strProfile: PCWSTR(wide.as_ptr()),
-            pDot11Ssid: std::ptr::null_mut(),
-            pDesiredBssidList: std::ptr::null_mut(),
-            dot11BssType: dot11_BSS_type_any,
-            dwFlags: 0,
-        };
-        let status = WlanConnect(client, &interface.InterfaceGuid, &params, None);
-        WlanFreeMemory(list as *const _);
-        let _ = WlanCloseHandle(client, None);
-        if status != 0 {
-            return Err(format!("wlan-connect:{status}"));
-        }
+        None => r#"<authEncryption>
+                <authentication>open</authentication>
+                <encryption>none</encryption>
+                <useOneX>false</useOneX>
+            </authEncryption>"#
+            .to_string(),
+    };
+    format!(
+        r#"<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+    <name>{ssid_xml}</name>
+    <SSIDConfig>
+        <SSID>
+            <hex>{ssid_hex}</hex>
+            <name>{ssid_xml}</name>
+        </SSID>
+    </SSIDConfig>
+    <connectionType>ESS</connectionType>
+    <connectionMode>auto</connectionMode>
+    <MSM>
+        <security>
+            {security}
+        </security>
+    </MSM>
+</WLANProfile>"#
+    )
+}
+
+unsafe fn wlan_set_profile(client: HANDLE, guid: &GUID, xml: &str) -> Result<(), String> {
+    let wide: Vec<u16> = xml.encode_utf16().chain(Some(0)).collect();
+    let mut reason = 0u32;
+    let status = WlanSetProfile(
+        client,
+        guid,
+        0,
+        PCWSTR(wide.as_ptr()),
+        PCWSTR::null(),
+        true,
+        None,
+        &mut reason,
+    );
+    if status != 0 {
+        return Err(format!("wlan-profile:{status}:{reason}"));
     }
     Ok(())
 }
 
-/// Connect to a visible network that already has a Windows profile.
-/// New networks use the native password prompt through `ms-availablenetworks:`.
+unsafe fn wlan_delete_profile(client: HANDLE, guid: &GUID, profile: &str) {
+    let wide: Vec<u16> = profile.encode_utf16().chain(Some(0)).collect();
+    let _ = WlanDeleteProfile(client, guid, PCWSTR(wide.as_ptr()), None);
+}
+
+unsafe fn wlan_connect_profile(client: HANDLE, guid: &GUID, profile: &str) -> Result<(), String> {
+    let wide: Vec<u16> = profile.encode_utf16().chain(Some(0)).collect();
+    let params = WLAN_CONNECTION_PARAMETERS {
+        wlanConnectionMode: wlan_connection_mode_profile,
+        strProfile: PCWSTR(wide.as_ptr()),
+        pDot11Ssid: std::ptr::null_mut(),
+        pDesiredBssidList: std::ptr::null_mut(),
+        dot11BssType: dot11_BSS_type_any,
+        dwFlags: 0,
+    };
+    let status = WlanConnect(client, guid, &params, None);
+    if status != 0 {
+        return Err(format!("wlan-connect:{status}"));
+    }
+    Ok(())
+}
+
+/// Connect to a known, open, or newly entered secured Wi-Fi network via the
+/// native WLAN API. On a wrong password, removes the temporary profile and
+/// returns `"wrong-password"` so the notch shows an inline error.
 #[tauri::command]
-pub async fn wifi_connect(ssid: String) -> Result<Network, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let profile = wifi_profiles()
-            .into_iter()
-            .find(|p| p.eq_ignore_ascii_case(&ssid))
-            .ok_or("This network is not saved yet")?;
-
-        if wlan_connect(&profile).is_err() {
-            let status = Command::new("netsh")
-                .args([
-                    "wlan",
-                    "connect",
-                    &format!("name={profile}"),
-                    &format!("ssid={ssid}"),
-                ])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !status.status.success() {
-                return Err(String::from_utf8_lossy(&status.stdout).trim().to_string());
+pub async fn wifi_connect(ssid: String, password: Option<String>, auth: Option<String>) -> Result<Network, String> {
+    tauri::async_runtime::spawn_blocking(move || unsafe {
+        let (client, guid) = wlan_open_first()?;
+        let profiles = wifi_profiles_native(client, &guid);
+        let existing = profiles.into_iter().find(|p| p.eq_ignore_ascii_case(&ssid));
+        let mut created_temp_profile = false;
+        let profile_name = if let Some(pass) = password.as_deref() {
+            let xml = build_wlan_profile_xml(&ssid, Some(pass), auth.as_deref());
+            if let Err(e) = wlan_set_profile(client, &guid, &xml) {
+                let _ = WlanCloseHandle(client, None);
+                return Err(e);
             }
+            created_temp_profile = existing.is_none();
+            ssid.clone()
+        } else if let Some(known) = existing {
+            known
+        } else if auth.as_deref() == Some("Open") {
+            let xml = build_wlan_profile_xml(&ssid, None, Some("Open"));
+            if let Err(e) = wlan_set_profile(client, &guid, &xml) {
+                let _ = WlanCloseHandle(client, None);
+                return Err(e);
+            }
+            created_temp_profile = true;
+            ssid.clone()
+        } else {
+            let _ = WlanCloseHandle(client, None);
+            return Err("This network is not saved yet".into());
+        };
+
+        if let Err(e) = wlan_connect_profile(client, &guid, &profile_name) {
+            if created_temp_profile {
+                wlan_delete_profile(client, &guid, &profile_name);
+            }
+            let _ = WlanCloseHandle(client, None);
+            return Err(e);
         }
 
+        let mut connected = false;
         for _ in 0..20 {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            let current = network_status();
-            if current.connected && current.name == ssid {
-                return Ok(current);
+            std::thread::sleep(Duration::from_millis(500));
+            if wlan_connected_ssid(client, &guid).as_deref() == Some(ssid.as_str()) {
+                connected = true;
+                break;
             }
         }
-        Err("Could not connect to this network".into())
+
+        if !connected {
+            if created_temp_profile {
+                wlan_delete_profile(client, &guid, &profile_name);
+            }
+            let _ = WlanCloseHandle(client, None);
+            return Err(if password.is_some() {
+                "Wrong password — could not connect".into()
+            } else {
+                "Could not connect to this network".into()
+            });
+        }
+
+        let _ = WlanCloseHandle(client, None);
+        Ok(Network { connected: true, wifi: true, name: ssid, enabled: true })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -401,29 +593,6 @@ pub struct BluetoothPeer {
 
 const A2DP_SINK: GUID = GUID::from_u128(0x0000110b_0000_1000_8000_00805f9b34fb);
 const HANDSFREE: GUID = GUID::from_u128(0x0000111e_0000_1000_8000_00805f9b34fb);
-
-/// Ask Windows for a fresh full scan. `netsh wlan show networks` can otherwise
-/// show only the network the adapter is currently parked on; the WLAN API scan
-/// makes the full visible list available to the next query.
-fn wlan_scan() {
-    unsafe {
-        let mut negotiated = 0u32;
-        let mut client = HANDLE::default();
-        if WlanOpenHandle(2, None, &mut negotiated, &mut client) != 0 {
-            return;
-        }
-        let mut list: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
-        if WlanEnumInterfaces(client, None, &mut list) == 0 && !list.is_null() {
-            let count = (*list).dwNumberOfItems as usize;
-            let interfaces = std::slice::from_raw_parts((*list).InterfaceInfo.as_ptr(), count);
-            if let Some(interface) = interfaces.first() {
-                let _ = WlanScan(client, &interface.InterfaceGuid, None, None, None);
-            }
-            WlanFreeMemory(list as *const _);
-        }
-        let _ = WlanCloseHandle(client, None);
-    }
-}
 
 /// Paired Bluetooth devices for the notch dropdown.
 #[tauri::command]

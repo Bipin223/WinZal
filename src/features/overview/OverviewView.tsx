@@ -10,7 +10,7 @@ import { useNowPlaying, type NowPlaying } from "../../platform/media";
 import { useDiscordCall } from "../discord/store";
 import { Equalizer } from "../now-playing/Equalizer";
 import { useSmoothArtwork } from "../now-playing/artwork";
-import { ARTWORK_LAYOUT_ID } from "../now-playing/NowPlayingView";
+import { ARTWORK_LAYOUT_ID } from "../now-playing/artwork";
 import { formatClock, timer, useRemaining } from "../timer/store";
 import { describe, useForecast } from "../weather/store";
 import { settings } from "../../settings/store";

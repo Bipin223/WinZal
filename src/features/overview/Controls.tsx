@@ -1,12 +1,8 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowsClockwise,
-  BellRinging,
-  BellSlash,
   Moon,
   MoonStars,
-  Power,
   SpeakerHigh,
   SpeakerLow,
   SpeakerNone,
@@ -725,8 +721,26 @@ export function SystemRow() {
 
 type PowerAction = "lock" | "sleep" | "restart" | "shutdown";
 
-/** Original padlock silhouette, with the body's corners softened a touch. */
-function RoundedLock({ size = 12, className }: { size?: number; className?: string }) {
+/** Bold filled iPhone / SF-style Lock glyph. */
+function SfLockIcon({ size = 12, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10h1a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17.5 22h-11A2.5 2.5 0 0 1 4 19.5v-7A2.5 2.5 0 0 1 6.5 10h1Zm2.3 0h4.4V7.5a2.2 2.2 0 1 0-4.4 0V10Z" />
+    </svg>
+  );
+}
+
+/** Bold filled iPhone / SF-style Sleep crescent glyph. */
+function SfSleepIcon({ size = 12, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M20.4 14.9A8.8 8.8 0 0 1 9.1 3.6a.9.9 0 0 0-1.1-1.1A9.8 9.8 0 1 0 21.5 16a.9.9 0 0 0-1.1-1.1Z" />
+    </svg>
+  );
+}
+
+/** Bold rounded iPhone / SF-style Restart arc glyph. */
+function SfRestartIcon({ size = 12, className }: { size?: number; className?: string }) {
   return (
     <svg
       width={size}
@@ -734,34 +748,62 @@ function RoundedLock({ size = 12, className }: { size?: number; className?: stri
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2.2}
+      strokeWidth={2.9}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <path d="M8.4 9.4V7.3a3.6 3.6 0 0 1 7.2 0v2.1" />
-      <rect x="4.5" y="9.4" width="15" height="11.2" rx="3.2" />
-      <circle cx="12" cy="13.8" r="1.25" fill="currentColor" stroke="none" />
-      <path d="M12 15v2.2" />
+      <path d="M20 12a8 8 0 1 1-2.35-5.65L20 8.7" />
+      <path d="M20 3.8v4.9h-4.9" />
     </svg>
   );
 }
 
-const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon; weight: IconWeight }[] = [
-  { id: "lock", label: "Lock", icon: RoundedLock, weight: "bold" },
-  { id: "sleep", label: "Sleep", icon: MoonStars, weight: "bold" },
-  { id: "restart", label: "Restart", icon: ArrowsClockwise, weight: "bold" },
-  { id: "shutdown", label: "Shut down", icon: Power, weight: "bold" },
+/** Bold rounded iPhone / SF-style Shut down glyph. */
+function SfPowerIcon({ size = 12, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={3}
+      strokeLinecap="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 2.8v8.4" />
+      <path d="M17.3 5.6a8.2 8.2 0 1 1-10.6 0" />
+    </svg>
+  );
+}
+
+/** Bold filled iPhone / SF-style Notification Bell glyph. */
+function SfBellIcon({ size = 12, muted = false, className }: { size?: number; muted?: boolean; className?: string }) {
+  return muted ? (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M18 15.2V10a6 6 0 0 0-9.6-4.8l9.6 10Zm1.4 3.5-14-14a1.1 1.1 0 1 0-1.5 1.5l2.2 2.2A6 6 0 0 0 6 10v4.8l-1.6 2A1 1 0 0 0 5.2 18.5h10.4l2.3 2.3a1.1 1.1 0 0 0 1.5-1.5v-.6ZM9.5 20a2.6 2.6 0 0 0 5 0h-5Z" />
+    </svg>
+  ) : (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 2.5a1.2 1.2 0 0 1 1.2 1.2v.6A6.5 6.5 0 0 1 18.5 10.6v4.1l1.7 2.1a1 1 0 0 1-.8 1.7H4.6a1 1 0 0 1-.8-1.7l1.7-2.1v-4.1A6.5 6.5 0 0 1 10.8 4.3v-.6A1.2 1.2 0 0 1 12 2.5ZM9.4 20a2.7 2.7 0 0 0 5.2 0H9.4Z" />
+    </svg>
+  );
+}
+
+const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon }[] = [
+  { id: "lock", label: "Lock", icon: SfLockIcon },
+  { id: "sleep", label: "Sleep", icon: SfSleepIcon },
+  { id: "restart", label: "Restart", icon: SfRestartIcon },
+  { id: "shutdown", label: "Shut down", icon: SfPowerIcon },
 ];
 
-/** Minimal, icon-only power actions plus the notification-sound toggle. */
+/** iPhone Control Capsule: bold SF-style power actions plus notification-sound mute toggle. */
 export function PowerActions() {
-  const [confirm, setConfirm] = useState<PowerAction | null>(null);
   const [sounds, setSounds] = useState<boolean | null>(null);
-  const timer = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     let alive = true;
     void systemControls
@@ -786,66 +828,32 @@ export function PowerActions() {
       .catch(() => setSounds(!next));
   };
 
-  const run = (id: PowerAction) => {
-    if (id === "lock" || id === "sleep") {
-      void systemControls.power(id);
-      return;
-    }
-    if (confirm === id) {
-      clearTimeout(timer.current);
-      setConfirm(null);
-      void systemControls.power(id);
-      return;
-    }
-    setConfirm(id);
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setConfirm(null), 3000);
-  };
-
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
-      {POWER_ACTIONS.map(({ id, label, icon: Icon, weight }) => {
-        const armed = confirm === id;
-        return (
-          <motion.button
-            key={id}
-            type="button"
-            onClick={() => run(id)}
-            whileTap={{ scale: 0.9 }}
-            transition={springs.peek}
-            className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-              armed ? "text-red" : "text-label-2 hover:text-label"
-            }`}
-            title={armed ? t("Sure?") : t(label)}
-            aria-label={t(label)}
-          >
-            <Icon size={12} weight={weight} />
-            {armed && (
-              <motion.span
-                className="absolute inset-x-0.5 bottom-0 h-0.5 origin-left rounded-full bg-red"
-                initial={{ scaleX: 1 }}
-                animate={{ scaleX: 0 }}
-                transition={{ duration: 3, ease: "linear" }}
-              />
-            )}
-          </motion.button>
-        );
-      })}
-      <motion.button
+    <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/12 bg-fill-1 px-1 py-0.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]">
+      {POWER_ACTIONS.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => void systemControls.power(id)}
+          className="relative flex size-[22px] items-center justify-center rounded-full text-label-2 transition-colors duration-150 hover:bg-fill-2 hover:text-label"
+          title={t(label)}
+          aria-label={t(label)}
+        >
+          <Icon size={12} />
+        </button>
+      ))}
+      <button
         type="button"
         onClick={toggleSounds}
-        whileTap={{ scale: 0.9 }}
-        transition={springs.peek}
-        className={`relative ml-0.5 flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-          sounds === false ? "text-red" : "text-label-2 hover:text-label"
+        className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
+          sounds === false ? "bg-red/15 text-red" : "text-label-2 hover:bg-fill-2 hover:text-label"
         }`}
         title={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-pressed={sounds === false}
       >
-        {sounds === false ? <BellSlash size={13} weight="fill" /> : <BellRinging size={13} weight="bold" />}
-        {sounds === false && <span className="pointer-events-none absolute right-0.5 bottom-0.5 size-[4px] rounded-full bg-red shadow-[0_0_5px_rgba(255,69,58,0.7)]" />}
-      </motion.button>
+        <SfBellIcon size={12} muted={sounds === false} />
+      </button>
     </div>
   );
 }

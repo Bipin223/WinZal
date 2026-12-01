@@ -142,9 +142,11 @@ export function TextField(props: {
   revealed?: boolean;
   autoFocus?: boolean;
 }) {
-  const [reveal, setReveal] = useState(false);
+  const [reveal, setReveal] = useState(Boolean(props.revealed));
   useEffect(() => {
-    if (props.revealed !== undefined) setReveal(props.revealed);
+    // Only force-reveal when externally requested (e.g. Generate password);
+    // never snap a manually revealed field back to hidden when typing clears `generated`.
+    if (props.revealed) setReveal(true);
   }, [props.revealed]);
   return (
     <div
@@ -168,9 +170,11 @@ export function TextField(props: {
       />
       {props.secret && props.value && (
         <button
+          type="button"
           aria-label={reveal ? t("Hide") : t("Show")}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => setReveal((r) => !r)}
-          className="text-label-3 hover:text-label-2"
+          className="pressable text-label-3 hover:text-label-2"
         >
           {reveal ? (
             <EyeSlash size={13} weight="bold" />

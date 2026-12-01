@@ -1,3 +1,4 @@
+import { ARTWORK_LAYOUT_ID } from "./artwork";
 ﻿import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useAnimationFrame, useMotionValue, useTransform } from "motion/react";
 import { ArrowUpRight, Bluetooth, CaretDown, Headphones, MusicNoteSimple, Pause, Play, SkipBack, SkipForward, SpeakerHigh, Waveform } from "@phosphor-icons/react";
@@ -280,8 +281,7 @@ function SyncButton({ label, onClick, children }: { label: string; onClick: () =
   );
 }
 
-/** Shared with the overview: clicking the activity flies the cover here. */
-export const ARTWORK_LAYOUT_ID = "now-playing-artwork";
+export { ARTWORK_LAYOUT_ID };
 
 function Artwork({ np }: { np: NowPlaying }) {
   const artwork = useSmoothArtwork(np.artwork);

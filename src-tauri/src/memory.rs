@@ -57,7 +57,7 @@ fn trim_async(include_renderer: bool) {
 fn trim_working_sets(include_renderer: bool) {
     let me = sysinfo::Pid::from_u32(std::process::id());
     let mut sys = sysinfo::System::new();
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_memory());
 
     let mut pids = Vec::new();
     collect_children(&sys, me, &mut pids);

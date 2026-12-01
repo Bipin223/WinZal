@@ -66,6 +66,8 @@ export const vault = {
   remove: (id: string) => call<void>("vault_delete", { id }),
   reveal: (id: string) => call<string>("vault_reveal", { id }, false),
   copy: (id: string, field: "username" | "password" | "code") => call<void>("vault_copy", { id, field }, false),
+  insert: (id: string, field: "username" | "password") => call<void>("vault_insert", { id, field }, false),
+  heartbeat: () => call<boolean>("vault_heartbeat", {}, false),
   codes: () => call<VaultCode[]>("vault_codes", {}, false),
   options: (pinPasswords: boolean, pinTotp: boolean) => call<void>("vault_options", { pinPasswords, pinTotp }),
   changePin: (pin: string) => call<void>("vault_change_pin", { pin }),
@@ -101,6 +103,37 @@ async function withHello<T>(action: () => Promise<T>): Promise<T> {
     window.addEventListener("pointermove", release);
     window.setTimeout(release, 15_000);
   }
+}
+
+
+/** Deferred auto-lock timer when the Vault tab unmounts (notch closed or tab switched). */
+let autoLockTimer: number | undefined;
+
+export function cancelVaultAutoLock() {
+  if (autoLockTimer !== undefined) {
+    window.clearTimeout(autoLockTimer);
+    autoLockTimer = undefined;
+  }
+}
+
+export function lockVaultImmediately() {
+  cancelVaultAutoLock();
+  vaultStatus.set((s) => (s ? { ...s, unlocked: false } : s));
+  void vault.lock();
+}
+
+export function scheduleVaultAutoLock(seconds: number) {
+  cancelVaultAutoLock();
+  if (!vaultStatus.get()?.unlocked) return;
+  if (seconds <= 0) {
+    lockVaultImmediately();
+    return;
+  }
+  autoLockTimer = window.setTimeout(() => {
+    autoLockTimer = undefined;
+    vaultStatus.set((s) => (s ? { ...s, unlocked: false } : s));
+    void vault.lock();
+  }, seconds * 1000);
 }
 
 /** Error text from a rejected call (Tauri rejects with the plain string). */
@@ -160,7 +193,7 @@ const mock = (() => {
       items: items.map(({ secret: _, ...i }) => i),
     }),
     async call<T>(cmd: string, a: Record<string, unknown>): Promise<T> {
-      await new Promise((r) => setTimeout(r, 60));
+      if (cmd !== "vault_lock" && cmd !== "vault_heartbeat") await new Promise((r) => setTimeout(r, 60));
       const s = (k: string) => String(a[k] ?? "");
       switch (cmd) {
         case "vault_setup":
@@ -234,6 +267,14 @@ const mock = (() => {
           need(field === "password" ? pinPasswords : field === "code" ? pinTotp : false);
           break;
         }
+        case "vault_insert": {
+          const field = s("field");
+          need(field === "password" ? pinPasswords : false);
+          await new Promise((r) => setTimeout(r, 140));
+          break;
+        }
+        case "vault_heartbeat":
+          return unlocked as T;
         case "vault_codes": {
           need(pinTotp);
           const t = now();

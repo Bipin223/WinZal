@@ -4,7 +4,7 @@ import { content } from "../../design/motion";
 import { useNowPlaying } from "../../platform/media";
 import type { DiscordCall } from "../../platform/services";
 import { Equalizer } from "../now-playing/Equalizer";
-import { GuildIcon } from "./DiscordView";
+import { GuildIcon } from "./GuildIcon";
 import { LiveEdge } from "../../notch/liveEdges";
 
 /**

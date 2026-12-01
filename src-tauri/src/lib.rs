@@ -58,7 +58,7 @@ pub fn fps_helper(main_pid: u32) -> ! {
 }
 
 /// WebView2 args shared by both render modes.
-const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --in-process-gpu --enable-low-end-device-mode --enable-features=NetworkServiceInProcess --js-flags=--max-old-space-size=64";
+const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --in-process-gpu --enable-low-end-device-mode --enable-features=NetworkServiceInProcess --disable-extensions --disable-speech-api --disable-breakpad --js-flags=--max-old-space-size=64";
 
 fn render_mode_path() -> Option<std::path::PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
@@ -164,6 +164,7 @@ pub fn run() {
                         return;
                     }
                     if pressed == &h_shortcut {
+                        remember_foreground(app);
                         show_notch(app);
                         let _ = app.emit("notch://shortcut", ());
                     } else if pressed == &h_presentation {
@@ -310,6 +311,8 @@ pub fn run() {
             vault::vault_setup,
             vault::vault_unlock,
             vault::vault_lock,
+            vault::vault_heartbeat,
+            vault::vault_insert,
             vault::vault_save_password,
             vault::vault_add_totp,
             vault::vault_delete,
@@ -375,9 +378,32 @@ pub fn run() {
         .expect("failed to start WinZal");
 }
 
-/// Window that was in the foreground before the shortcut opened the notch.
+/// Window that was in the foreground before the notch opened.
+/// `previous` is used to restore focus when closing after a shortcut;
+/// `last_target` survives focus toggles so Vault's Insert action always knows
+/// the last non-WinZal window.
 #[derive(Default)]
-struct FocusState(Mutex<isize>);
+pub struct FocusState {
+    previous: Mutex<isize>,
+    last_target: Mutex<isize>,
+}
+
+impl FocusState {
+    pub fn last_target(&self) -> isize {
+        *self.last_target.lock().unwrap()
+    }
+}
+
+/// Record the current foreground window if it is not the notch itself.
+pub fn remember_foreground(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("notch") else { return };
+    let Ok(own) = window.hwnd() else { return };
+    let own = own.0 as isize;
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    if foreground != 0 && foreground != own {
+        *app.state::<FocusState>().last_target.lock().unwrap() = foreground;
+    }
+}
 
 /// Compact the transparent notch window while it is closed. A 760×560
 /// always-on-top window over a game is much more compositor work than the
@@ -462,11 +488,12 @@ fn keyboard_focus(focus: bool, window: WebviewWindow, state: State<'_, FocusStat
     let Ok(own) = window.hwnd() else { return };
     let own = own.0 as isize;
     let foreground = unsafe { GetForegroundWindow() }.0 as isize;
-    let mut previous = state.0.lock().unwrap();
+    let mut previous = state.previous.lock().unwrap();
 
     if focus {
-        if foreground != own {
+        if foreground != 0 && foreground != own {
             *previous = foreground;
+            *state.last_target.lock().unwrap() = foreground;
         }
         let _ = window.set_focus();
     } else if foreground == own && *previous != 0 {
