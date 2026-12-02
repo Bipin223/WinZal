@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.0.3",
+    "date": "2026-12-02",
+    "items": [
+      {
+        "en": "WinZal stays visible during Windows native screen recording and Snipping Tool area captures instead of hiding"
+      },
+      {
+        "en": "During Windows screen recording, WinZal stays directly below the recording toolbar buttons so stop and pause controls remain unobstructed"
+      },
+      {
+        "en": "Dragging a screenshot selection near the top-left corner no longer triggers Task View accidentally"
+      },
+      {
+        "en": "Task View and Windows shell overlays no longer trigger fullscreen auto-hide, and hide-from-capture no longer resets unnecessarily during region capture"
+      },
+      {
+        "en": "Power mode menu now opens on a longer hold (480 ms) or a double-click, and uses the updated capsule battery icons for every mode"
+      }
+    ]
+  },
+  {
     "version": "2.0.1",
     "date": "2026-11-29",
     "items": [

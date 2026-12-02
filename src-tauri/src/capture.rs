@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arboard::{Clipboard, ImageData};
@@ -26,9 +27,9 @@ use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetSystemMetrics, GetWindowDisplayAffinity, SetForegroundWindow,
-    SetWindowDisplayAffinity, SetWindowPos, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, WINDOW_DISPLAY_AFFINITY, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    SetWindowDisplayAffinity, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WINDOW_DISPLAY_AFFINITY, WDA_EXCLUDEFROMCAPTURE,
+    WDA_NONE,
 };
 
 use crate::clipboard::{local_stamp, pictures_dir};
@@ -92,46 +93,41 @@ fn display_affinity(hwnd: HWND) -> Option<WINDOW_DISPLAY_AFFINITY> {
         .map(|_| WINDOW_DISPLAY_AFFINITY(value))
 }
 
+static CAPTURING_REGION: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_region_capturing() -> bool {
+    CAPTURING_REGION.load(Ordering::Relaxed)
+}
+
+struct RegionGuard;
+impl Drop for RegionGuard {
+    fn drop(&mut self) {
+        CAPTURING_REGION.store(false, Ordering::Relaxed);
+    }
+}
+
 #[tauri::command]
-pub async fn screen_capture_region(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<CaptureResult, String> {
+pub async fn screen_capture_region(window: tauri::WebviewWindow) -> Result<CaptureResult, String> {
     let raw = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
     let previous = display_affinity(HWND(raw as *mut _));
-    // Keep the notch on screen, below the snip overlay, but out of the actual
-    // pixels. WDA_EXCLUDEFROMCAPTURE is honored by Snipping Tool.
-    let _ = unsafe { SetWindowDisplayAffinity(HWND(raw as *mut _), WDA_EXCLUDEFROMCAPTURE) };
-    app.state::<crate::display::ShowGuard>().hold(true);
-    let _ = window.show();
-    let _ = window.set_always_on_top(false);
-    let _ = unsafe {
-        SetWindowPos(
-            HWND(raw as *mut _),
-            Some(HWND_NOTOPMOST),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    };
-    tokio::time::sleep(Duration::from_millis(180)).await;
+    let already_excluded = previous.is_some_and(|affinity| affinity.0 == WDA_EXCLUDEFROMCAPTURE.0);
+    CAPTURING_REGION.store(true, Ordering::Relaxed);
+    let _guard = RegionGuard;
+
+    // Exclude WinZal from the captured pixels without hiding or dropping it
+    // below normal windows. display.rs keeps WinZal visible and topmost,
+    // ordered directly beneath the Snipping Tool overlay / recording toolbar.
+    if !already_excluded {
+        let _ = unsafe { SetWindowDisplayAffinity(HWND(raw as *mut _), WDA_EXCLUDEFROMCAPTURE) };
+        tokio::time::sleep(Duration::from_millis(120)).await;
+    }
 
     let result = tauri::async_runtime::spawn_blocking(capture_region).await;
 
-    let affinity = previous.unwrap_or(WDA_NONE);
-    let _ = unsafe { SetWindowDisplayAffinity(HWND(raw as *mut _), affinity) };
-    let _ = window.set_always_on_top(true);
-    let _ = unsafe {
-        SetWindowPos(
-            HWND(raw as *mut _),
-            Some(HWND_TOPMOST),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    };
-    app.state::<crate::display::ShowGuard>().hold(false);
+    if !already_excluded {
+        let affinity = previous.unwrap_or(WDA_NONE);
+        let _ = unsafe { SetWindowDisplayAffinity(HWND(raw as *mut _), affinity) };
+    }
     result.map_err(|error| error.to_string())?
 }
 

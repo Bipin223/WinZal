@@ -211,8 +211,11 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 (c.hide_fullscreen, c.gaming_mode.clone(), c.gaming_apps.clone(), c.gaming_hide)
             };
             let foreground = unsafe { GetForegroundWindow() };
-            let fullscreen = foreground != own && covers_monitor(foreground, own);
             let app_id = foreground_app(foreground);
+            let fullscreen = foreground != own
+                && !is_shell_app(&app_id)
+                && !is_recording_overlay_process(&app_id)
+                && covers_monitor(foreground, own);
             let title = window_title(foreground);
             let gaming = match mode.as_str() {
                 "always" => true,
@@ -265,7 +268,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             // Windows' snipping overlay (Win+Shift+S) stays above the notch.
             // Every other window stays below it; raise to the top of the
             // topmost band when the overlay is gone.
-            if !hidden && overlay_at.elapsed() >= Duration::from_millis(800) {
+            if !hidden && (foreground != last_foreground || overlay_at.elapsed() >= Duration::from_millis(800)) {
                 overlay = recording_overlay(own);
                 overlay_at = Instant::now();
                 // Explorer owns Task View, the taskbar and the desktop. Reasserting
@@ -420,6 +423,13 @@ fn is_snipping_process(name: &str) -> bool {
     matches!(name, "snippingtool.exe" | "screensketch.exe" | "screenclippinghost.exe")
 }
 
+/// True while Windows Snipping Tool / Screen Clipping owns the foreground.
+pub(crate) fn is_snipping_foreground() -> bool {
+    let fg = unsafe { GetForegroundWindow() };
+    let app = foreground_app(fg);
+    is_snipping_process(&app)
+}
+
 struct OverlaySearch {
     own: HWND,
     found: Option<HWND>,
@@ -438,17 +448,8 @@ unsafe extern "system" fn find_overlay(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if style & WS_EX_TOPMOST.0 as isize == 0 {
         return true.into();
     }
-    // Only the full-screen Win+Shift+S selection surface belongs above the
-    // notch. Snipping Tool's recording toolbar is also topmost, but putting the
-    // notch below it hides the island behind the toolbar until it auto-hides.
-    if is_snipping_process(&app) {
-        if !covers_monitor(hwnd, search.own) {
-            return true.into();
-        }
-        if !window_title(hwnd).to_lowercase().contains("snipping tool overlay") {
-            return true.into();
-        }
-    }
+    // Keep WinZal visible and topmost, directly below both the Snipping Tool
+    // selection overlay and the Windows native recording toolbar buttons.
     // EnumWindows goes top to bottom. Keep the last match so the notch sits
     // below every topmost recorder overlay, not just the highest one.
     search.found = Some(hwnd);

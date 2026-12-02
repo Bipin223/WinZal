@@ -100,7 +100,7 @@ export function PowerMenu({
             style={{ color: option.color }}
           >
             <span className="flex transition-transform duration-150 group-hover:scale-110">
-              <BatteryIcon size={19} level={option.level} />
+              <BatteryIcon variant="capsule" size={24} level={option.level} />
             </span>
             {active && (
               <span

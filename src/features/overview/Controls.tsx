@@ -48,6 +48,7 @@ function ToggleTile(props: {
   glyphKey?: string;
   iconClassName?: string;
   onClick: () => void;
+  onDoubleClick?: () => void;
   /** Short press-and-hold opens the attached panel. Tap still does the primary action. */
   onHold?: () => void;
   /** Hold duration in ms. Default 420; Power uses a quick hold. */
@@ -150,6 +151,10 @@ function ToggleTile(props: {
             return;
           }
           props.onClick();
+        }}
+        onDoubleClick={() => {
+          if (holdFired.current) return;
+          props.onDoubleClick?.();
         }}
         onPointerDown={startHold}
         onPointerMove={moveHold}
@@ -345,6 +350,7 @@ function PowerTile() {
   const settle = useRef(0);
   // A click on the tile while the popover is open closes it; do not also cycle.
   const suppressClick = useRef(0);
+  const clickTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     // Don't let the 5 s poll race a just-clicked mode and flip the tile back.
@@ -449,10 +455,23 @@ function PowerTile() {
             setMenuOpen(false);
             return;
           }
-          select(next.mode);
+          window.clearTimeout(clickTimer.current);
+          clickTimer.current = window.setTimeout(() => {
+            clickTimer.current = undefined;
+            select(next.mode);
+          }, 220);
         }}
-        onHold={() => setMenuOpen(true)}
-        holdMs={220}
+        onDoubleClick={() => {
+          window.clearTimeout(clickTimer.current);
+          clickTimer.current = undefined;
+          setMenuOpen((open) => !open);
+        }}
+        onHold={() => {
+          window.clearTimeout(clickTimer.current);
+          clickTimer.current = undefined;
+          setMenuOpen(true);
+        }}
+        holdMs={480}
         onContextMenu={(e) => {
           e.preventDefault();
           void systemControls.openUri("ms-settings:powersleep");
