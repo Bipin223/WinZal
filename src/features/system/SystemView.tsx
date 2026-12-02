@@ -1,6 +1,7 @@
 import { levelColor } from "./levelColor";
 import { motion } from "motion/react";
-import { Cpu, WifiHigh, type Icon } from "@phosphor-icons/react";
+import { Cpu, type Icon } from "@phosphor-icons/react";
+import { WifiOnIcon } from "../../ui/glyphs";
 import { GpuIcon, RamIcon } from "../../ui/icons";
 import { content } from "../../design/motion";
 import { locale, t } from "../../i18n";
@@ -52,7 +53,7 @@ export function SystemView() {
         <Row
           i={3}
           tick={tick}
-          icon={WifiHigh}
+          icon={WifiOnIcon as unknown as Icon}
           label="Ping"
           detail="1.1.1.1"
           values={h.ping}

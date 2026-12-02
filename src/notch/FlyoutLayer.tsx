@@ -2,15 +2,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowClockwise,
-  Bluetooth,
   CaretRight,
-  Lock,
   MusicNoteSimple,
-  Pause,
-  Play,
-  WifiHigh,
-  WifiSlash,
 } from "@phosphor-icons/react";
+import { BluetoothOnIcon, MediaPauseIcon, MediaPlayIcon, SolidLockIcon, WifiOffIcon, WifiOnIcon } from "../ui/glyphs";
 import { springs } from "../design/motion";
 import { media, useNowPlaying, type MediaSession } from "../platform/media";
 import { systemControls } from "../platform/services";
@@ -191,7 +186,7 @@ function WifiFlyout() {
   return (
     <div className="flex max-h-[336px] flex-col">
       <Header
-        icon={enabled ? <WifiHigh size={19} weight="bold" /> : <WifiSlash size={19} weight="bold" />}
+        icon={enabled ? <WifiOnIcon size={19} /> : <WifiOffIcon size={19} />}
         title={t("Wi-Fi")}
         detail={busy ? t("Switching…") : enabled ? net?.name || t("On") : t("Off")}
       >
@@ -219,8 +214,8 @@ function WifiFlyout() {
                     current || expanded ? "bg-fill-2" : "hover:bg-fill-1"
                   }`}
                 >
-                  <span className="flex w-3.5 shrink-0 justify-center text-label-3">
-                    <WifiHigh size={13} weight={current ? "fill" : "bold"} />
+                  <span className={`flex w-4 shrink-0 justify-center ${current ? "text-label" : "text-label-2"}`}>
+                    <WifiOnIcon size={14} signal={network.signal} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-caption text-label">{network.ssid}</span>
                   {current && <SelectedDot />}
@@ -229,7 +224,7 @@ function WifiFlyout() {
                       {network.auth}
                     </span>
                   )}
-                  {network.secured && <Lock size={9} weight="bold" className="shrink-0 text-label-4" />}
+                  {network.secured && <SolidLockIcon size={10} className="shrink-0 text-label-4" />}
                   <span className="w-7 shrink-0 text-right text-[9px] tabular text-label-4">{network.signal}%</span>
                   {isConnecting && <span className="size-2 shrink-0 animate-pulse rounded-full bg-green" />}
                 </button>
@@ -306,7 +301,7 @@ function BluetoothFlyout() {
   return (
     <div className="flex max-h-[336px] flex-col">
       <Header
-        icon={<Bluetooth size={19} weight="bold" />}
+        icon={<BluetoothOnIcon size={18} />}
         title="Bluetooth"
         detail={busy ? t("Switching…") : !bt?.available ? t("Settings") : enabled ? t("On") : t("Off")}
       >
@@ -342,7 +337,7 @@ function BluetoothFlyout() {
                   }`}
                 >
                   <span className="flex w-3.5 shrink-0 justify-center text-label-3">
-                    <Bluetooth size={12} weight={device.connected ? "fill" : "bold"} />
+                    <BluetoothOnIcon size={12} className={device.connected ? "text-label" : undefined} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-caption text-label">{device.name}</span>
                   {device.connected ? <SelectedDot /> : <span className="shrink-0 text-[9px] text-label-4">{t("Paired")}</span>}
@@ -416,7 +411,7 @@ function SessionsFlyout() {
                 aria-label={session.isPlaying ? t("Pause") : t("Play")}
                 className="pressable ml-1 flex size-7 shrink-0 items-center justify-center rounded-[7px] text-label-2 hover:bg-fill-2 hover:text-label"
               >
-                {session.isPlaying ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}
+                {session.isPlaying ? <MediaPauseIcon size={12} /> : <MediaPlayIcon size={12} />}
               </button>
               <button
                 type="button"

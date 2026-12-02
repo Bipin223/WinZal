@@ -143,7 +143,7 @@ export function LevelBar(props: { value: number; muted: boolean; label: string; 
 }
 
 /** Icon that mutes on click; the program icon for apps, the speaker for the system. */
-function MuteButton(props: { icon: string | null; level: number; muted: boolean; label: string; onToggle: () => void; size?: number }) {
+export function MuteButton(props: { icon: string | null; level: number; muted: boolean; label: string; onToggle: () => void; size?: number }) {
   const size = props.size ?? 18;
   const Speaker = speakerIcon(props.level, props.muted);
   return (
@@ -208,7 +208,7 @@ type Item = { key: string; name: string; icon: string | null; playing: boolean; 
  * Full list: playing apps first, then the rest, and system volume always last.
  * When the playing app changes while the list is open, the rows slide to their new place.
  */
-export function MixerList({ data }: { data: MixerData }) {
+export function MixerList({ data, includeSystem = true }: { data: MixerData; includeSystem?: boolean }) {
   const sys = data.system;
   const items: Item[] = data.apps.map((a) => ({
     key: a.id,
@@ -219,8 +219,8 @@ export function MixerList({ data }: { data: MixerData }) {
     muted: a.muted,
     set: (patch) => data.setApp(a.id, patch),
   }));
-  // System volume is always the last row, below every app.
-  if (sys) items.push({ key: "system", name: t("System"), icon: null, playing: false, level: sys.level, muted: sys.muted, set: data.setSystem });
+  // System volume is always the last row unless hosted in the compact top bar.
+  if (includeSystem && sys) items.push({ key: "system", name: t("System"), icon: null, playing: false, level: sys.level, muted: sys.muted, set: data.setSystem });
   // Stable sort: apps keep Windows' order among themselves, playing first.
   items.sort((a, b) => Number(b.playing) - Number(a.playing));
 

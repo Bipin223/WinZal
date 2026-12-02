@@ -11,7 +11,6 @@ import {
   Monitor,
   MusicNotesSimple,
   Palette,
-  Play,
   ShieldCheck,
   SlidersHorizontal,
   SquaresFour,
@@ -33,6 +32,7 @@ import { holdOpen } from "../../notch/useNotchState";
 import { autostart, display, fetchFps, fpsHelperReady, requestToastAccess, secrets, systemControls, toastAccess, unlockFps, type ChangelogEntry, type MonitorInfo, type SecretName, type ToastAccess } from "../../platform/services";
 import { settings, updateAsk, updateSettings, type AskProvider, type Settings, type TypeRole, type VaultLockAfter, DEFAULT_TYPOGRAPHY } from "../../settings/store";
 import { TYPE_ROLES, typeValues } from "../appearance/typography";
+import { MediaPlayIcon } from "../../ui/glyphs";
 import { ChatBubbleIcon } from "../../ui/ChatBubbleIcon";
 import { DiscordLogo } from "../../ui/brands";
 import { Button, Group, Row, Segmented, Select, Slider, Switch, TextField } from "../../ui/controls";
@@ -895,7 +895,6 @@ function Typography() {
           options={[
             { value: "inter", label: "Inter" },
             { value: "onest", label: "Onest" },
-            { value: "system", label: "System" },
             { value: "mono", label: "Mono" },
           ]}
           width="w-32"
@@ -1392,7 +1391,7 @@ function Alarm() {
             }}
             className="pressable pressable-fill flex size-7 items-center justify-center rounded-full bg-fill-2 text-label"
           >
-            {previewing ? <Stop size={11} weight="fill" /> : <Play size={11} weight="fill" />}
+            {previewing ? <Stop size={11} weight="fill" /> : <MediaPlayIcon size={11} />}
           </button>
           <Select
             width="w-36"

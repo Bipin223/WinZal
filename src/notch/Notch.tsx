@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, type Transition } from "motion/react";
-import { Drop, GearSix, Ghost, Lightning, MoonStars, PushPin } from "@phosphor-icons/react";
+import { Drop, GearSix, Ghost, Lightning, PushPin } from "@phosphor-icons/react";
+import { FocusMoonIcon } from "../ui/glyphs";
 import { content, springs } from "../design/motion";
 import { useNowPlaying } from "../platform/media";
 import { uiFontFamily } from "../ui/font";
@@ -858,7 +859,7 @@ function Header({ title, onDragStart, onSilent }: { title: string; onDragStart: 
           active={focus}
           onClick={() => setFocusMode(!focus)}
         >
-          <MoonStars size={14} weight={focus ? "fill" : "bold"} />
+          <FocusMoonIcon size={13} className={focus ? "opacity-100" : "opacity-80"} />
         </HeaderButton>
         <HeaderButton label={isPinned ? t("Unpin") : t("Keep open")} active={isPinned} onClick={togglePin}>
           <PushPin size={14} weight={isPinned ? "fill" : "bold"} />

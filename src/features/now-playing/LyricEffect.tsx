@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { useAnimationFrame } from "motion/react";
-import type { LyricAnimation } from "../../settings/store";
+import type { LyricAnimation, LyricFillColor } from "../../settings/store";
 import { livePosition, type NowPlaying } from "../../platform/media";
 import type { LyricWordTime } from "../../platform/services";
 
-type LabAnimation = Exclude<LyricAnimation, "word" | "apple">;
+type LabAnimation = Exclude<LyricAnimation, "word" | "swipe">;
 
 /** Character-weighted word starts, so long words get more of the line. */
 function wordOffsets(words: string[]): number[] {
@@ -44,38 +44,6 @@ function timedSegments(text: string, times?: LyricWordTime[] | null): LyricWordT
 }
 
 /** Reveal words one by one on the real line clock, not on a fixed stagger. */
-function useWordReveal(
-  words: string[],
-  start: number,
-  end: number,
-  np: NowPlaying | null,
-  preview: boolean,
-  wordTimes?: LyricWordTime[] | null,
-) {
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
-  const last = useRef(-1);
-  const { froms, exact } = wordFractions(words, start, end, wordTimes);
-  useAnimationFrame(() => {
-    const duration = preview ? 2.6 : Math.max(0.35, end - start);
-    const elapsed = preview
-      ? (performance.now() / 1000) % 2.8
-      : np
-        ? livePosition(np) - start
-        : 0;
-    const progress = Math.min(1, Math.max(0, elapsed / (duration * (exact ? 1 : 0.92))));
-    let active = -1;
-    froms.forEach((from, i) => {
-      if (progress >= from) active = i;
-    });
-    if (active === last.current) return;
-    last.current = active;
-    refs.current.forEach((el, i) => {
-      if (el) el.classList.toggle("in", i <= active);
-    });
-  });
-  return refs;
-}
-
 /**
  * The remaining lyric effects. Fill/liquid/spotlight/spark/ambient follow the
  * word that is being sung instead of just playing an entrance, so they stay on
@@ -90,6 +58,7 @@ export function LyricEffect({
   np = null,
   preview = false,
   keepRevealed = false,
+  fillColor = "white",
 }: {
   animation: LabAnimation;
   text: string;
@@ -101,11 +70,11 @@ export function LyricEffect({
   preview?: boolean;
   /** Keep the words that have already been sung visible. */
   keepRevealed?: boolean;
+  /** Sweep fill color: pure white + white glow or album/visualizer accent + accent glow. */
+  fillColor?: LyricFillColor;
 }) {
-  if (animation === "glitch") return <GlitchText text={text} />;
-  if (animation === "spot") return <SpotlightText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} />;
+  if (animation === "apple") return <AppleMusicText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} fillColor={fillColor} />;
   if (animation === "spark") return <SparkText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} keepRevealed={keepRevealed} />;
-  if (animation === "orbit") return <OrbitText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} />;
   if (animation === "ambient") return <AmbientText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} />;
   return (
     <WordProgress
@@ -116,7 +85,80 @@ export function LyricEffect({
       wordTimes={wordTimes}
       np={np}
       preview={preview}
+      fillColor={fillColor}
     />
+  );
+}
+
+/** Real Apple Music Sing: soft-feathered liquid sweep + subtle buoyancy lift & bloom per word. */
+function AppleMusicText({
+  text,
+  start,
+  end,
+  wordTimes,
+  np,
+  preview,
+  fillColor,
+}: {
+  text: string;
+  start: number;
+  end: number;
+  wordTimes?: LyricWordTime[] | null;
+  np: NowPlaying | null;
+  preview: boolean;
+  fillColor: LyricFillColor;
+}) {
+  const segments = timedSegments(text, wordTimes);
+  const words = segments ? segments.map((word) => word.text) : text.split(/\s+/).filter(Boolean);
+  const refs = useRef<(HTMLSpanElement | null)[]>([]);
+  const timing = useRef({ start, end });
+  timing.current = { start, end };
+
+  useAnimationFrame(() => {
+    const duration = preview ? 2.2 : Math.max(0.35, timing.current.end - timing.current.start);
+    const elapsed = preview
+      ? (performance.now() / 1000) % 2.6
+      : np
+        ? livePosition(np) - timing.current.start
+        : 0;
+    const { froms, exact } = wordFractions(words, timing.current.start, timing.current.end, segments ?? wordTimes);
+    const progress = Math.min(1, Math.max(0, elapsed / (duration * (exact ? 1 : 0.92))));
+    const absolute = timing.current.start + elapsed;
+
+    words.forEach((_, i) => {
+      let p: number;
+      const word = segments?.[i];
+      if (!preview && word) {
+        const from = word.at;
+        const to = word.end && word.end > from ? word.end : (segments?.[i + 1]?.at ?? timing.current.end);
+        p = Math.min(1, Math.max(0, (absolute - from) / Math.max(0.0001, to - from)));
+      } else {
+        const from = froms[i];
+        const to = froms[i + 1] ?? 1;
+        p = Math.min(1, Math.max(0, (progress - from) / Math.max(0.0001, to - from)));
+      }
+      const el = refs.current[i];
+      if (!el) return;
+      const bell = Math.sin(p * Math.PI);
+      const lift = p > 0 && p < 1 ? bell : 0;
+      const glow = p > 0 && p < 1 ? bell : p >= 1 ? 0.16 : 0;
+      el.style.setProperty("--am-p", p.toFixed(4));
+      el.style.setProperty("--am-lift", lift.toFixed(4));
+      el.style.setProperty("--am-glow", glow.toFixed(4));
+    });
+  });
+
+  return (
+    <span className={`lab-line lab-am-line lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
+      {words.map((word, i) => (
+        <span key={i} className="inline-flex items-baseline">
+          <span ref={(el) => { refs.current[i] = el; }} className="lab-am-word">
+            {word}
+          </span>
+          {!segments && i < words.length - 1 ? "\u00A0" : ""}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -129,6 +171,7 @@ function WordProgress({
   wordTimes,
   np,
   preview,
+  fillColor,
 }: {
   animation: "fill" | "liquid";
   text: string;
@@ -137,6 +180,7 @@ function WordProgress({
   wordTimes?: LyricWordTime[] | null;
   np: NowPlaying | null;
   preview: boolean;
+  fillColor: LyricFillColor;
 }) {
   const segments = timedSegments(text, wordTimes);
   const words = segments ? segments.map((word) => word.text) : text.split(/\s+/).filter(Boolean);
@@ -158,6 +202,7 @@ function WordProgress({
     froms.forEach((from, i) => {
       if (progress >= from) active = i;
     });
+    if (active < 0 && words.length > 0) active = 0;
     // Absolute position on the line clock, so a word can fill over its own
     // start/end instead of stretching until the next word begins.
     const absolute = timing.current.start + elapsed;
@@ -179,8 +224,10 @@ function WordProgress({
       if (!el) return;
       el.classList.toggle("dim", i !== active);
       el.classList.toggle("hot", i === active);
-      // The specular glow band rides the fill's leading edge.
-      el.style.setProperty("--lead", p.toFixed(4));
+      // The specular glow band rides the fill's leading edge; keep a small floor
+      // on the active word so the very first letter catches the glow right away.
+      const lead = i === active ? Math.max(0.06, p) : p;
+      el.style.setProperty("--lead", lead.toFixed(4));
       const fill = el.querySelector<HTMLElement>(".lab-fill");
       if (fill) {
         if (p <= 0) fill.style.clipPath = animation === "liquid" ? "inset(100% 0 0 0)" : "inset(0 100% 0 0)";
@@ -193,7 +240,7 @@ function WordProgress({
   });
 
   return (
-    <span className={`lab-line lab-mode-${animation}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
+    <span className={`lab-line lab-mode-${animation} lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
       {words.map((word, i) => (
         <span key={i} ref={(el) => { refs.current[i] = el; }} className="lab-w">
           <span className="lab-base">{word}</span>
@@ -206,79 +253,6 @@ function WordProgress({
           {!segments && i < words.length - 1 ? "\u00A0" : ""}
         </span>
       ))}
-    </span>
-  );
-}
-
-/** Soft light that glides between the centres of the words being sung. */
-function SpotlightText({
-  text,
-  start,
-  end,
-  wordTimes,
-  np,
-  preview,
-}: {
-  text: string;
-  start: number;
-  end: number;
-  wordTimes?: LyricWordTime[] | null;
-  np: NowPlaying | null;
-  preview: boolean;
-}) {
-  const segments = timedSegments(text, wordTimes);
-  const words = segments ? segments.map((word) => word.text) : text.split(/\s+/).filter(Boolean);
-  const refs = useRef<(HTMLSpanElement | null)[]>([]);
-  const spot = useRef<HTMLElement>(null);
-  const timing = useRef({ start, end });
-  timing.current = { start, end };
-
-  useAnimationFrame(() => {
-    const duration = preview ? 2.2 : Math.max(0.35, timing.current.end - timing.current.start);
-    const elapsed = preview
-      ? (performance.now() / 1000) % 2.6
-      : np
-        ? livePosition(np) - timing.current.start
-        : 0;
-    const { froms, exact } = wordFractions(words, timing.current.start, timing.current.end, segments ?? wordTimes);
-    const progress = Math.min(1, Math.max(0, elapsed / (duration * (exact ? 1 : 0.92))));
-    let active = -1;
-    froms.forEach((from, i) => {
-      if (progress >= from) active = i;
-    });
-    const from = active >= 0 ? froms[active] : 0;
-    const to = active >= 0 ? (froms[active + 1] ?? 1) : 1;
-    const activeP = active >= 0 ? Math.min(1, Math.max(0, (progress - from) / Math.max(0.0001, to - from))) : 0;
-    words.forEach((_, i) => {
-      const el = refs.current[i];
-      if (!el) return;
-      el.classList.toggle("dim", i !== active);
-      el.classList.toggle("focus", i === active);
-    });
-    const el = active >= 0 ? refs.current[active] : null;
-    if (!el || !spot.current) return;
-    const centre = el.offsetLeft + el.offsetWidth / 2;
-    const next = refs.current[active + 1];
-    const nextCentre = next ? next.offsetLeft + next.offsetWidth / 2 : centre;
-    const eased = activeP * activeP * (3 - 2 * activeP);
-    const x = centre + (nextCentre - centre) * eased;
-    spot.current.style.transform = `translate3d(${x.toFixed(2)}px, -50%, 0) translate(-50%, 0)`;
-  });
-
-  return (
-    <span className="lab-line lab-spot-line">
-      {words.map((word, i) => (
-        <span key={i} ref={(el) => { refs.current[i] = el; }} className="lab-w">
-          <span className="lab-base">{word}</span>
-          {!segments && i < words.length - 1 ? "\u00A0" : ""}
-        </span>
-      ))}
-      <i
-        ref={spot}
-        className="lab-spot"
-        style={{ transform: "translate3d(0px, -50%, 0) translate(-50%, 0)" }}
-        aria-hidden
-      />
     </span>
   );
 }
@@ -418,58 +392,3 @@ function AmbientText({
   );
 }
 
-/** Each word orbits in only when its part of the line is reached. */
-function OrbitText({
-  text,
-  start,
-  end,
-  wordTimes,
-  np,
-  preview,
-}: {
-  text: string;
-  start: number;
-  end: number;
-  wordTimes?: LyricWordTime[] | null;
-  np: NowPlaying | null;
-  preview: boolean;
-}) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const refs = useWordReveal(words, start, end, np, preview, wordTimes);
-  return (
-    <span className={`lab-line lab-orbit-line${np && !np.isPlaying ? " lyr-paused" : ""}`}>
-      {words.map((word, i) => (
-        <span key={i} ref={(el) => { refs.current[i] = el; }} className="lab-orb">
-          {word}
-          {i < words.length - 1 ? "\u00A0" : ""}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** Resolves from noise in 420 ms, then stays on the real line. */
-function GlitchText({ text }: { text: string }) {
-  const [shown, setShown] = useState(text);
-  useEffect(() => {
-    const glyphs = "!<>-_\\/[]{}=+*^?#01";
-    let tick = 0;
-    setShown(text);
-    const id = window.setInterval(() => {
-      tick += 1;
-      if (tick >= 11) {
-        setShown(text);
-        window.clearInterval(id);
-        return;
-      }
-      const resolved = Math.min(1, tick / 11);
-      setShown(
-        [...text]
-          .map((ch, i) => (ch === " " || i / text.length < resolved ? ch : glyphs[Math.floor(Math.random() * glyphs.length)]))
-          .join(""),
-      );
-    }, 38);
-    return () => window.clearInterval(id);
-  }, [text]);
-  return <span className="lab-line lab-glitch tabular-nums">{shown}</span>;
-}

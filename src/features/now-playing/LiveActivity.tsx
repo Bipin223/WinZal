@@ -12,7 +12,7 @@ import { LyricEffect } from "./LyricEffect";
 import { lyricsTextWidth } from "./lyricsWidth";
 import { uiFontFamily } from "../../ui/font";
 import { LiveEdge } from "../../notch/liveEdges";
-import { settings, type LyricAnimation } from "../../settings/store";
+import { settings, type LyricAnimation, type LyricFillColor } from "../../settings/store";
 import { t } from "../../i18n";
 
 /**
@@ -100,6 +100,7 @@ export function LiveActivity({ np }: { np: NowPlaying }) {
             wordTimes={words}
             np={np}
             keepRevealed={appearance.lyricsKeepRevealed}
+            fillColor={appearance.lyricsFillColor}
           />
         ) : (
           <AnimatePresence mode="popLayout" initial={false}>
@@ -192,6 +193,7 @@ type LyricLineProps = {
   wordTimes?: LyricWordTime[] | null;
   np: NowPlaying;
   keepRevealed?: boolean;
+  fillColor?: LyricFillColor;
 };
 
 /**
@@ -201,25 +203,38 @@ type LyricLineProps = {
  */
 export function LyricSwap(props: LyricLineProps) {
   const ambient = props.animation === "ambient";
-  const apple = props.animation === "apple";
+  const isApple = props.animation === "apple";
+  const apple = isApple || props.animation === "swipe";
   const exit = ambient
     ? { opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.3, ease: [0.4, 0, 0.2, 1] as const } }
-    : apple
-      ? { opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] as const } }
-      : { opacity: 0, y: -2, transition: { duration: 0.1, ease: [0.4, 0, 1, 1] as const } };
+    : isApple
+      ? { opacity: 0, y: -12, scale: 0.93, filter: "blur(2.2px)", transition: { duration: 0.24, ease: [0.4, 0, 0.2, 1] as const } }
+      : apple
+        ? { opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] as const } }
+        : { opacity: 0, y: -2, transition: { duration: 0.1, ease: [0.4, 0, 1, 1] as const } };
   return (
-    <div className="relative flex h-full w-full items-center justify-center">
+    <div data-lyric-color={props.fillColor ?? "white"} className="lyr-color-root relative flex h-full w-full items-center justify-center">
       <AnimatePresence initial={false}>
         <motion.div
           key={`${props.index}-${props.animation}`}
           className="absolute inset-0 z-10 flex min-w-0 flex-col items-center justify-center"
-          initial={apple ? { opacity: 0, y: 10, scale: 0.94 } : ambient ? { opacity: 0, y: 3 } : { opacity: 0.92, y: 2 }}
+          initial={
+            isApple
+              ? { opacity: 0, y: 12, scale: 0.95, filter: "blur(1.4px)" }
+              : apple
+                ? { opacity: 0, y: 10, scale: 0.94 }
+                : ambient
+                  ? { opacity: 0, y: 3 }
+                  : { opacity: 0.92, y: 2 }
+          }
           animate={
-            apple
-              ? { opacity: 1, y: 0, scale: 1, transition: springs.lyrics }
-              : ambient
-                ? { opacity: 1, y: 0, transition: { duration: 0.38, ease: [0.23, 1, 0.32, 1] as const } }
-                : { opacity: 1, y: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] as const } }
+            isApple
+              ? { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transition: springs.lyrics }
+              : apple
+                ? { opacity: 1, y: 0, scale: 1, transition: springs.lyrics }
+                : ambient
+                  ? { opacity: 1, y: 0, transition: { duration: 0.38, ease: [0.23, 1, 0.32, 1] as const } }
+                  : { opacity: 1, y: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] as const } }
           }
           exit={exit}
           style={apple ? { transformOrigin: "50% 90%" } : undefined}
@@ -250,9 +265,10 @@ function LyricLine({
   wordTimes = null,
   np,
   keepRevealed = false,
+  fillColor = "white",
 }: LyricLineProps) {
   const inline = layout === "inline";
-  const apple = animation === "apple";
+  const swipe = animation === "swipe";
   // Replace the line in one commit: no exit wait, no overlap, no 180 ms fade
   // before the new words become readable. The first word is already visible;
   // the rest of the chosen effect still animates from the exact timestamp.
@@ -299,7 +315,7 @@ function LyricLine({
               ) : (
                 current
               )
-            ) : apple ? (
+            ) : swipe ? (
               current
             ) : (
               <LyricEffect
@@ -311,6 +327,7 @@ function LyricLine({
                 wordTimes={wordTimes}
                 np={np}
                 keepRevealed={keepRevealed}
+                fillColor={fillColor}
               />
             )}
           </LyricText>
@@ -319,7 +336,13 @@ function LyricLine({
           <span
             data-fade-text
             className="block max-w-full whitespace-nowrap text-label-4"
-            style={{ fontSize: `${nextSize}px`, fontWeight: Math.max(100, weight - 100), lineHeight: `${Math.max(12, size + 1)}px` }}
+            style={{
+              fontSize: `${nextSize}px`,
+              fontWeight: Math.max(100, weight - 100),
+              lineHeight: `${Math.max(12, size + 1)}px`,
+              filter: animation === "apple" ? "blur(0.65px)" : undefined,
+              opacity: animation === "apple" ? 0.55 : undefined,
+            }}
           >
             {next}
           </span>

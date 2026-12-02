@@ -327,9 +327,22 @@ export interface Lyrics {
 }
 
 /** LRCLIB + Boidu lookup through Rust (no CORS, bounded in-memory cache). */
+const DEMO_SYNCED_LRC = Array.from({ length: 80 }, (_, i) => {
+  const lines = [
+    "When you light the candle in the dark",
+    "Every quiet shadow starts to glow",
+    "Floating through the midnight like a spark",
+    "Never letting all the music go",
+  ];
+  const sec = i * 3.2;
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = (sec % 60).toFixed(2).padStart(5, "0");
+  return `[${mm}:${ss}] ${lines[i % lines.length]}`;
+}).join("\n");
+
 export function fetchLyrics(title: string, artist: string, album: string, duration: number): Promise<Lyrics> {
   if (isNative) return invoke<Lyrics>("lyrics_get", { title, artist, album, duration }).catch(() => ({ synced: null, plain: null, instrumental: false }));
-  return Promise.resolve({ synced: null, plain: null, instrumental: false });
+  return Promise.resolve({ synced: DEMO_SYNCED_LRC, plain: null, instrumental: false });
 }
 
 // ---------- Windows toast notifications ----------

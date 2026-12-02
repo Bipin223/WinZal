@@ -64,6 +64,7 @@ const DEFAULTS: Appearance = {
   lyricsGlowStyle: "wave",
   lyricsAnimation: "word",
   lyricsKeepRevealed: false,
+  lyricsFillColor: "white",
   gpuAcceleration: false,
   gpuPreference: "auto",
 };

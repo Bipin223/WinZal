@@ -1,21 +1,26 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Eye,
   EyeSlash,
   Key,
-  Keyboard,
   LockSimple,
   LockSimpleOpen,
   MagnifyingGlass,
-  PencilSimple,
   Plus,
   QrCode,
   Trash,
-  User,
   WarningCircle,
-  type Icon,
+  type IconWeight,
 } from "@phosphor-icons/react";
+import {
+  VaultEditIcon,
+  VaultEyeIcon,
+  VaultEyeSlashIcon,
+  VaultInsertPassIcon,
+  VaultInsertUserIcon,
+  VaultKeyIcon,
+  VaultUserIcon,
+} from "../../ui/glyphs";
 import { content, tick } from "../../design/motion";
 import { createStore } from "../../lib/store";
 import { HeaderActions, HeaderButton } from "../../notch/header";
@@ -496,7 +501,9 @@ function Monogram({ name }: { name: string }) {
   );
 }
 
-function RowIcon(props: { label: string; icon: Icon; onClick: () => void; active?: boolean; danger?: boolean }) {
+type RowGlyph = React.ComponentType<{ size?: number; weight?: IconWeight; className?: string }>;
+
+function RowIcon(props: { label: string; icon: RowGlyph; onClick: () => void; active?: boolean; danger?: boolean }) {
   const I = props.icon;
   return (
     <button
@@ -593,18 +600,18 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-        {item.username && <RowIcon label={t("Insert username")} icon={Keyboard} onClick={() => insert("username")} />}
-        {item.username && <RowIcon label={t("Copy username")} icon={User} onClick={() => copy("username")} />}
+        {item.username && <RowIcon label={t("Insert username")} icon={VaultInsertUserIcon} onClick={() => insert("username")} />}
+        {item.username && <RowIcon label={t("Copy username")} icon={VaultUserIcon} onClick={() => copy("username")} />}
         <RowIcon
           label={shown !== null ? t("Hide") : t("Show")}
-          icon={shown !== null ? EyeSlash : Eye}
+          icon={shown !== null ? VaultEyeSlashIcon : VaultEyeIcon}
           active={shown !== null}
           onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
         />
-        <RowIcon label={t("Edit")} icon={PencilSimple} onClick={props.onEdit} />
-        <RowIcon label={t("Copy password")} icon={Key} onClick={() => copy("password")} />
+        <RowIcon label={t("Edit")} icon={VaultEditIcon} onClick={props.onEdit} />
+        <RowIcon label={t("Copy password")} icon={VaultKeyIcon} onClick={() => copy("password")} />
       </div>
-      <RowIcon label={t("Insert password")} icon={Keyboard} active={inserting === "password"} onClick={() => insert("password")} />
+      <RowIcon label={t("Insert password")} icon={VaultInsertPassIcon} active={inserting === "password"} onClick={() => insert("password")} />
     </Row>
   );
 }

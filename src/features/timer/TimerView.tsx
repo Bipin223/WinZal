@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlarmIcon, ArrowCounterClockwise, Check, CheckCircle, Pause, PencilSimple, Play, SpeakerSimpleSlash, X } from "@phosphor-icons/react";
+import { AlarmIcon, ArrowCounterClockwise, Check, CheckCircle, PencilSimple, SpeakerSimpleSlash, X } from "@phosphor-icons/react";
+import { MediaPauseIcon, MediaPlayIcon } from "../../ui/glyphs";
 import { content, pulse, springs } from "../../design/motion";
 import {
   MAX_MINUTES,
@@ -59,8 +60,8 @@ function FinishedView() {
       </div>
       <div className="flex items-center gap-4">
         <motion.span
-          className="tabular text-[40px] leading-none font-semibold tracking-[-0.03em]"
-          style={{ color: tint }}
+          className="tabular text-[40px] leading-none font-bold tracking-[-0.03em]"
+          style={{ color: tint, fontFamily: '"Inter Variable", Inter, sans-serif' }}
           animate={{ opacity: ring ? [1, 0.45] : 1 }}
           transition={ring ? pulse : content.enter}
         >
@@ -177,8 +178,8 @@ function SetupView() {
         <span
           ref={clockRef}
           title={editable ? t("Scroll: ±1 min, Shift: ±5 min") : undefined}
-          className="tabular text-[40px] leading-none font-semibold tracking-[-0.03em]"
-          style={{ color: tint }}
+          className="tabular text-[40px] leading-none font-bold tracking-[-0.03em]"
+          style={{ color: tint, fontFamily: '"Inter Variable", Inter, sans-serif' }}
         >
           {formatClock(remaining)}
         </span>
@@ -209,7 +210,7 @@ function SetupView() {
                 exit={{ opacity: 0, transform: "scale(0.6)", filter: "blur(3px)" }}
                 transition={content.exit}
               >
-                {running ? <Pause size={18} weight="fill" /> : <Play size={18} weight="fill" />}
+                {running ? <MediaPauseIcon size={18} /> : <MediaPlayIcon size={18} />}
               </motion.span>
             </AnimatePresence>
           </RoundButton>

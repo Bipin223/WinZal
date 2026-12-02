@@ -18,18 +18,17 @@ export type TypeRole = "caption" | "footnote" | "body" | "title" | "display";
 export type TypeAxis = { size: number; weight: number };
 
 /** Lyric entrance effects; `word` is the retained original. */
-export type UiFont = "inter" | "onest" | "system" | "mono";
+export type UiFont = "inter" | "onest" | "mono";
 export type VaultLockAfter = 0 | 5 | 10 | 30 | 60 | 300;
 
+export type LyricFillColor = "white" | "accent";
 export type LyricAnimation =
   | "word"
+  | "swipe"
   | "apple"
   | "fill"
-  | "glitch"
   | "liquid"
-  | "spot"
   | "spark"
-  | "orbit"
   | "ambient";
 export type LyricEqualizerStyle = "bars" | "mirror" | "ticks";
 export type LyricGlowStyle = "none" | "wave" | "aurora" | "bokeh" | "leaves";
@@ -188,6 +187,8 @@ export interface Settings {
     lyricsAnimation: LyricAnimation;
     /** Spark: keep already-sung words visible instead of dimming them again. */
     lyricsKeepRevealed: boolean;
+    /** Word fill sweep color: crisp white + white glow, or album/visualizer accent + accent glow. */
+    lyricsFillColor: LyricFillColor;
     /** true = hardware acceleration (smoother, more RAM); false = software/CPU (less RAM, more CPU). */
     gpuAcceleration: boolean;
     /** GPU mode when acceleration is on: auto, integrated, or discrete. */
@@ -295,7 +296,7 @@ const defaults: Settings = {
     clockStyle: "classic",
     clockSplitHeight: 62,
     ghostSolid: false,
-    lyricsInPill: false,
+    lyricsInPill: !isNative,
     lyricsLayout: "inline",
     motion: 100,
     motionStyle: "smooth",
@@ -314,6 +315,7 @@ const defaults: Settings = {
     lyricsGlowStyle: "aurora",
     lyricsAnimation: "word",
     lyricsKeepRevealed: false,
+    lyricsFillColor: "white",
     gpuAcceleration: false,
     gpuPreference: "igpu",
   },
@@ -406,14 +408,15 @@ settings.set((s) => {
       // supplies the new effects.
       lyricsAnimation: (() => {
         const stored = (s.appearance as { lyricsAnimation?: string } | undefined)?.lyricsAnimation;
-        const valid: LyricAnimation[] = ["word", "apple", "fill", "glitch", "liquid", "spot", "spark", "orbit", "ambient"];
-        if (stored === "focus" || stored === "stripe" || stored === "warp") return "spot";
+        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "liquid", "spark", "ambient"];
+        if (stored === "focus" || stored === "stripe" || stored === "warp" || stored === "spot" || stored === "glitch" || stored === "orbit") return "word";
         if (stored === "sway" || stored === "float") return "ambient";
         if (stored === "irid") return "fill";
         if (stored === "duet") return "word";
         return valid.includes(stored as LyricAnimation) ? (stored as LyricAnimation) : "word";
       })(),
       lyricsKeepRevealed: s.appearance?.lyricsKeepRevealed === true,
+      lyricsFillColor: s.appearance?.lyricsFillColor === "accent" ? "accent" : "white",
       // Old Default / Large / Small / Big / Biggest become one continuous size.
       lyricsTextSize: (() => {
         const legacy = s.appearance as { lyricsTextSize?: number; lyricsSize?: string } | undefined;
@@ -425,7 +428,7 @@ settings.set((s) => {
       uiFont: (() => {
         const stored = s.appearance as { uiFont?: string; lyricsFont?: string } | undefined;
         const value = stored?.uiFont ?? stored?.lyricsFont;
-        const valid: UiFont[] = ["inter", "onest", "system", "mono"];
+        const valid: UiFont[] = ["inter", "onest", "mono"];
         return valid.includes(value as UiFont) ? (value as UiFont) : "inter";
       })(),
       // Old bold/regular choice became two continuous weight sliders.

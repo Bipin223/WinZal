@@ -7,9 +7,9 @@ import {
   Lightning,
   MusicNotesSimple,
   Tray,
-  WifiHigh,
 } from "@phosphor-icons/react";
 import { Group } from "../../ui/controls";
+import { WifiOnIcon } from "../../ui/glyphs";
 import { t } from "../../i18n";
 
 /**
@@ -26,7 +26,7 @@ export function TipsView() {
       </Group>
 
       <Group title={t("Wi-Fi, Bluetooth and audio")}>
-        <Tip icon={<WifiHigh size={15} weight="bold" />} title={t("Hold Wi-Fi or Bluetooth")}>
+        <Tip icon={<WifiOnIcon size={15} />} title={t("Hold Wi-Fi or Bluetooth")}>
           {t("Tap the tile to switch the radio on or off. Hold the tile to spring out the list on the matching side of the notch.")}
         </Tip>
         <Tip icon={<MusicNotesSimple size={15} weight="fill" />} title={t("Audio sessions")}>

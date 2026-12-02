@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Camera, Check, FolderOpen, Microphone, Pause, Play, Selection } from "@phosphor-icons/react";
+import { MediaPauseIcon, MediaPlayIcon, RecAreaIcon, RecCameraIcon, RecCheckIcon, RecFolderIcon, RecMicIcon } from "../../ui/glyphs";
 import { videoDir } from "@tauri-apps/api/path";
 import { obs, openFile, screenCapture, type ObsStatus } from "../../platform/services";
 import { navigate } from "../../notch/nav";
@@ -227,7 +227,7 @@ export function RecordingView() {
             onClick={() => void openRecordings()}
             className="pressable flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-1 text-label-2"
           >
-            <FolderOpen size={13} weight="bold" />
+            <RecFolderIcon size={13} />
           </button>
         </div>
 
@@ -316,7 +316,7 @@ export function RecordingView() {
               capturing ? "animate-pulse" : ""
             }`}
           >
-            <Camera size={14} weight="bold" />
+            <RecCameraIcon size={14} />
           </button>
 
           <button
@@ -329,7 +329,7 @@ export function RecordingView() {
               capturing ? "animate-pulse" : ""
             }`}
           >
-            <Selection size={14} weight="bold" />
+            <RecAreaIcon size={14} />
           </button>
 
           <button
@@ -340,7 +340,7 @@ export function RecordingView() {
             onClick={openObs}
             className="pressable flex size-7 items-center justify-center rounded-full bg-fill-1 text-label-2 disabled:opacity-35"
           >
-            <Microphone size={13} weight="bold" />
+            <RecMicIcon size={13} />
           </button>
 
           <button
@@ -351,7 +351,7 @@ export function RecordingView() {
             onClick={() => void togglePause()}
             className="pressable flex size-7 items-center justify-center rounded-full bg-fill-1 text-label-2 disabled:opacity-35"
           >
-            {paused ? <Play size={13} weight="fill" /> : <Pause size={13} weight="fill" />}
+            {paused ? <MediaPlayIcon size={13} /> : <MediaPauseIcon size={13} />}
           </button>
 
           <button
@@ -378,7 +378,7 @@ export function RecordingView() {
             onClick={() => navigate("overview")}
             className="pressable flex size-7 items-center justify-center rounded-full bg-fill-1 text-label-2"
           >
-            <Check size={14} weight="bold" />
+            <RecCheckIcon size={14} />
           </button>
         </div>
 

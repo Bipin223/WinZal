@@ -1,5 +1,26 @@
 [
   {
+    "version": "2.1.0",
+    "date": "2026-12-02",
+    "items": [
+      {
+        "en": "Unified bold iPhone-style icons across Wi-Fi, Bluetooth, Vault, Recording, Now Playing, Timer, Discord, Hardware, and the Power Capsule"
+      },
+      {
+        "en": "Added a global White or Album Accent lyric color toggle across animations (keeping Liquid fill untouched) alongside a new 3-layer Apple Music lyric animation and Swipe up"
+      },
+      {
+        "en": "Upgraded the detached Timer satellite with an animated pie-sweep stopwatch, bold Inter numerals, and a sleek bottom progress bar"
+      },
+      {
+        "en": "Moved System volume into the compact Lyric sync row in Now Playing, aligned with app sliders to save vertical space"
+      },
+      {
+        "en": "Replaced the circular hold ring on Overview tiles with a subtle, jitter-free micro-press and trimmed dead lyric styles and unused icons for lower memory overhead"
+      }
+    ]
+  },
+  {
     "version": "2.0.4",
     "date": "2026-12-02",
     "items": [

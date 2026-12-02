@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/onest/index.css";
+
 @import "./tokens.css";
 
 /* Registered so the accent crossfades on track change instead of jumping. */
@@ -301,106 +302,131 @@ body {
     0 0 10px color-mix(in srgb, var(--accent) 12%, transparent);
   transition: text-shadow 0.3s ease;
 }
-/* Fill: the leading word carries a moving specular band; the rest settle
-   to clean white once they have been sung. */
-.lab-fill-right {
-  color: transparent;
-  background: linear-gradient(
-    100deg,
-    #f6fbff 0%,
-    #f6fbff 38%,
-    #ffffff 45%,
-    color-mix(in srgb, var(--accent) 24%, #fff8e2) 50%,
-    #ffffff 55%,
-    #f6fbff 62%,
-    #f6fbff 100%
-  );
-  background-size: 300% 100%;
-  background-position: 100% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
+/* Fill: pure white + white glow (zero accent leak) or album/visualizer accent + accent glow. */
+.lab-fill-color-white .lab-fill-right {
+  color: #ffffff;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  text-shadow:
+    0 0 5px rgb(255 255 255 / 0.34),
+    0 0 11px rgb(255 255 255 / 0.14);
 }
-/* The specular band rides the fill's leading edge: only the letters at the
-   reveal front glow, moving with --lead over the word. */
+.lab-fill-color-accent .lab-fill-right {
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  text-shadow:
+    0 0 5px color-mix(in srgb, var(--accent) 52%, transparent),
+    0 0 12px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+/* Specular glow riding the fill's leading edge (including the first letter at line start).
+   Uses text-shadow + wider soft mask so WebView2 never clips the outer glow bloom. */
 .lab-lead {
   position: absolute;
   left: 0;
   top: 0;
   white-space: pre;
-  color: transparent;
-  background: linear-gradient(180deg, #ffffff 0%, color-mix(in srgb, var(--accent) 32%, #ffffff) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+  color: #ffffff;
   opacity: 0;
   pointer-events: none;
-  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.9))
-    drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 55%, transparent));
+  text-shadow:
+    0 0 4px rgb(255 255 255 / 0.95),
+    0 0 11px rgb(255 255 255 / 0.65),
+    0 0 18px rgb(255 255 255 / 0.35);
   -webkit-mask-image: linear-gradient(
     90deg,
-    transparent calc(var(--lead, 0) * 100% - 16%),
-    #000 calc(var(--lead, 0) * 100% - 3%),
-    #000 calc(var(--lead, 0) * 100% + 1%),
-    transparent calc(var(--lead, 0) * 100% + 10%)
+    transparent calc(var(--lead, 0) * 100% - 26%),
+    #000 calc(var(--lead, 0) * 100% - 6%),
+    #000 calc(var(--lead, 0) * 100% + 4%),
+    transparent calc(var(--lead, 0) * 100% + 22%)
   );
   mask-image: linear-gradient(
     90deg,
-    transparent calc(var(--lead, 0) * 100% - 16%),
-    #000 calc(var(--lead, 0) * 100% - 3%),
-    #000 calc(var(--lead, 0) * 100% + 1%),
-    transparent calc(var(--lead, 0) * 100% + 10%)
+    transparent calc(var(--lead, 0) * 100% - 26%),
+    #000 calc(var(--lead, 0) * 100% - 6%),
+    #000 calc(var(--lead, 0) * 100% + 4%),
+    transparent calc(var(--lead, 0) * 100% + 22%)
   );
   transition: opacity 0.12s ease;
+}
+.lab-fill-color-accent .lab-lead {
+  color: color-mix(in srgb, var(--accent) 52%, #ffffff);
+  text-shadow:
+    0 0 5px color-mix(in srgb, var(--accent) 95%, #ffffff),
+    0 0 12px color-mix(in srgb, var(--accent) 75%, transparent),
+    0 0 20px color-mix(in srgb, var(--accent) 42%, transparent);
 }
 .lab-w.hot .lab-lead {
   opacity: 1;
 }
-.lab-ul {
-  position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent), #ffc46b);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 65%, transparent), 0 0 22px rgb(255 196 107 / .3);
-  transform: scaleX(0);
-  transform-origin: left center;
-  opacity: 0;
-  transition: opacity .2s;
-}
-.lab-w.hot .lab-ul { opacity: 1; }
-.lab-ch {
+/* Authentic Apple Music Sing: buttery 18% feathered luminous sweep + gentle -1.1px lift.
+   Starts 100% dim at --am-p = 0 (calc * 118% - 18%) so the first character is never previewed. */
+.lab-am-word {
   display: inline-block;
-  opacity: 0;
-  transform: translateY(125%) rotate(3deg);
-  filter: blur(6px);
-  transition: transform .72s cubic-bezier(.16,1,.3,1) var(--d,0ms), opacity .5s var(--d,0ms), filter .6s var(--d,0ms);
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0.2px rgb(255 255 255 / 0.14);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.99) 0%,
+    rgba(255, 255, 255, 0.99) calc(var(--am-p, 0) * 118% - 18%),
+    rgba(255, 255, 255, 0.32) calc(var(--am-p, 0) * 118%),
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  transform: translateY(calc(var(--am-lift, 0) * -1.1px));
+  filter: drop-shadow(0 0 calc(0.5px + var(--am-glow, 0) * 8px) rgba(255, 255, 255, calc(0.18 + var(--am-glow, 0) * 0.45)));
+  will-change: transform, filter;
 }
-.lab-cascade.in .lab-ch { opacity: 1; transform: none; filter: blur(0); }
-.lab-dots-line { gap: 8px; align-items: center; }
-.lab-dots { display: inline-flex; align-items: center; gap: 6px; }
-.lab-dots i {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 80%, transparent);
-  animation: lyr-dot-pulse 1.5s ease-in-out infinite;
+[data-lyric-color="accent"] .lab-am-word {
+  -webkit-text-stroke: 0.2px color-mix(in srgb, var(--accent) 22%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 86%, #ffffff) 0%,
+    color-mix(in srgb, var(--accent) 86%, #ffffff) calc(var(--am-p, 0) * 118% - 18%),
+    color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.28)) calc(var(--am-p, 0) * 118%),
+    color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.28)) 100%
+  );
+  filter: drop-shadow(0 0 calc(0.5px + var(--am-glow, 0) * 9px) color-mix(in srgb, var(--accent) 72%, transparent));
 }
-.lab-dots i:nth-child(2) { animation-delay: .18s; }
-.lab-dots i:nth-child(3) { animation-delay: .36s; }
-.lab-spot-line { position: relative; }
-.lab-spot {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 150px;
-  height: 230%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 30%, transparent), transparent 72%);
-  filter: blur(6px);
-  pointer-events: none;
-  opacity: .9;
-  z-index: 0;
-  will-change: transform;
-  transition: opacity .35s;
+
+/* Global Lyric Color (White vs. Album Accent) + bold crisp fullness across all animations (Liquid untouched). */
+.lyr-color-root .lab-base,
+.lyr-color-root .anim-word,
+.lyr-color-root .anim-apple {
+  -webkit-font-smoothing: antialiased;
+  text-shadow: 0 0 1px currentColor;
+}
+[data-lyric-color="white"] .lab-w.revealed .lab-base,
+[data-lyric-color="white"] .lab-w.focus .lab-base {
+  color: #ffffff;
+  text-shadow: 0 0 4px rgb(255 255 255 / 0.36), 0 0 10px rgb(255 255 255 / 0.22);
+}
+[data-lyric-color="white"] .lab-sp {
+  background: #ffffff;
+  box-shadow: 0 0 8px rgb(255 255 255 / 0.85);
+}
+[data-lyric-color="accent"].lyr-color-root {
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+}
+[data-lyric-color="accent"] .lab-w.revealed .lab-base {
+  color: color-mix(in srgb, var(--accent) 82%, #ffffff);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+[data-lyric-color="accent"] .lab-w.focus .lab-base {
+  color: color-mix(in srgb, var(--accent) 90%, #ffffff);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+[data-lyric-color="accent"] .anim-word,
+[data-lyric-color="accent"] .anim-apple {
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+[data-lyric-color="accent"] .lab-ambient-word.ambient-active {
+  color: color-mix(in srgb, var(--accent) 86%, #ffffff);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .lab-sparks {
   position: absolute;
@@ -424,19 +450,6 @@ body {
     opacity: 0;
     transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(.3);
   }
-}
-.lab-orb {
-  display: inline-block;
-  opacity: 0;
-  transform-origin: 50% 60%;
-  color: color-mix(in srgb, var(--accent) 22%, #fff);
-  text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-.lab-orb.in { animation: lyr-orbit-in .9s cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes lyr-orbit-in {
-  0% { opacity: 0; transform: translate(0, -16px) rotate(-70deg) scale(.62); }
-  65% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
-  100% { opacity: 1; transform: none; }
 }
 .lab-ambient-line {
   transform-origin: 50% 50%;
@@ -715,6 +728,16 @@ body {
 }
 [data-surface="light"] .notch-panel {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65);
+}
+[data-material="liquid"] .settings-group {
+  border: 1px solid rgb(255 255 255 / 0.11);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    inset 0 -1px 0 rgb(255 255 255 / 0.05);
+}
+[data-material="liquid"][data-surface="light"] .settings-group {
+  border-color: rgb(255 255 255 / 0.45);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.72);
 }
 [data-surface="light"][data-material="liquid"] .notch-panel {
   background: linear-gradient(

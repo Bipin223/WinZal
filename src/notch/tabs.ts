@@ -12,9 +12,9 @@ import {
   Record,
   Timer,
   Tray,
-  Vault,
   type Icon,
 } from "@phosphor-icons/react";
+import { VaultDockIcon } from "../ui/glyphs";
 import { ChatBubbleIcon } from "../ui/ChatBubbleIcon";
 import { DiscordLogo } from "../ui/brands";
 import { OverviewView } from "../features/overview/OverviewView";
@@ -71,7 +71,7 @@ export const tabs: NotchTab[] = [
   { id: "system", label: "Hardware", icon: Cpu, size: { w: 600, h: 248 }, View: SystemView },
   { id: "discord", label: "Discord", icon: DiscordLogo, size: { w: 520, h: 210 }, View: DiscordView },
   { id: "recording", label: "Recording", icon: Record, size: { w: 520, h: 260 }, View: RecordingView },
-  { id: "vault", label: "Vault", icon: Vault, size: { w: 560, h: 324 }, View: VaultView },
+  { id: "vault", label: "Vault", icon: VaultDockIcon as unknown as Icon, size: { w: 560, h: 324 }, View: VaultView },
 ];
 
 /** Settings: reached via the gear, not in the tool bar. */

@@ -123,7 +123,7 @@ export function Group({
           {title}
         </h3>
       )}
-      <div className="divide-y divide-separator overflow-hidden rounded-[12px] bg-fill-1">
+      <div className="settings-group divide-y divide-separator overflow-hidden rounded-[12px] bg-fill-1">
         {children}
       </div>
     </section>

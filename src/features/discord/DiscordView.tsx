@@ -1,6 +1,7 @@
 import { GuildIcon } from "./GuildIcon";
 import { AnimatePresence, motion } from "motion/react";
-import { Headphones, Microphone, MicrophoneSlash, PhoneDisconnect, SlidersHorizontal, SpeakerSimpleSlash, type Icon } from "@phosphor-icons/react";
+import { Headphones, MicrophoneSlash, PhoneDisconnect, SlidersHorizontal, SpeakerSimpleSlash, type Icon } from "@phosphor-icons/react";
+import { RecMicIcon } from "../../ui/glyphs";
 import { DiscordLogo } from "../../ui/brands";
 import { content, springs } from "../../design/motion";
 import { t, tBackend } from "../../i18n";
@@ -78,7 +79,7 @@ export function DiscordView() {
         <div className="flex shrink-0 items-center gap-2.5">
           <RoundButton
             label={call.mute ? t("Unmute") : t("Mute")}
-            icon={call.mute ? MicrophoneSlash : Microphone}
+            icon={call.mute ? MicrophoneSlash : (RecMicIcon as unknown as Icon)}
             active={call.mute}
             onClick={() => discord.action("mute")}
           />

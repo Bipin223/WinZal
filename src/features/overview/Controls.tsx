@@ -2,7 +2,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   Moon,
-  MoonStars,
   SpeakerHigh,
   SpeakerLow,
   SpeakerNone,
@@ -22,7 +21,7 @@ import {
   type PowerMode,
   type VolumeState,
 } from "../../platform/services";
-import { BatteryIcon, BluetoothOnIcon, WifiOnIcon } from "../../ui/glyphs";
+import { BatteryIcon, BluetoothOnIcon, FocusMoonIcon, WifiOnIcon } from "../../ui/glyphs";
 import { focusMode, refreshFocusMode, setFocusMode } from "../../notch/focus";
 import { toggleFlyout } from "../../notch/flyout";
 import { useBluetoothAmbient, useWifiAmbient, toggleBluetooth, toggleWifi } from "./ambient";
@@ -73,24 +72,21 @@ function ToggleTile(props: {
   const Off = props.offIcon;
   const size = props.iconSize ?? 17;
   const swap = props.straight ? 0 : props.active ? -30 : 30;
-  const [holdProgress, setHoldProgress] = useState(0);
+  const [holding, setHolding] = useState(false);
   const holdTimer = useRef<number | undefined>(undefined);
-  const holdFrame = useRef<number | undefined>(undefined);
   const holdFired = useRef(false);
   const holdOrigin = useRef({ x: 0, y: 0 });
 
   useEffect(
     () => () => {
       window.clearTimeout(holdTimer.current);
-      cancelAnimationFrame(holdFrame.current ?? 0);
     },
     [],
   );
 
   const stopHold = () => {
     window.clearTimeout(holdTimer.current);
-    cancelAnimationFrame(holdFrame.current ?? 0);
-    setHoldProgress(0);
+    setHolding(false);
   };
 
   const startHold = (e: React.PointerEvent) => {
@@ -98,19 +94,12 @@ function ToggleTile(props: {
     stopHold();
     holdFired.current = false;
     holdOrigin.current = { x: e.screenX, y: e.screenY };
+    setHolding(true);
     const holdMs = Math.max(1, props.holdMs ?? 420);
-    const began = performance.now();
-    const tick = () => {
-      const progress = Math.min(1, (performance.now() - began) / holdMs);
-      setHoldProgress(progress);
-      if (progress < 1) holdFrame.current = requestAnimationFrame(tick);
-    };
-    holdFrame.current = requestAnimationFrame(tick);
     holdTimer.current = window.setTimeout(() => {
       holdFired.current = true;
-      setHoldProgress(1);
+      setHolding(false);
       props.onHold?.();
-      window.setTimeout(() => setHoldProgress(0), 160);
       // Keep the guard until the pointer is actually released. A fixed timer
       // expired while the button was still held, so a long press released later
       // fired a normal click (turning Wi-Fi/Bluetooth off).
@@ -127,7 +116,7 @@ function ToggleTile(props: {
   };
 
   const moveHold = (e: React.PointerEvent) => {
-    if (!props.onHold || holdProgress === 0) return;
+    if (!props.onHold || !holding) return;
     if (Math.hypot(e.screenX - holdOrigin.current.x, e.screenY - holdOrigin.current.y) > 8) stopHold();
   };
 
@@ -136,9 +125,14 @@ function ToggleTile(props: {
       onContextMenu={props.onContextMenu}
       onWheel={props.onWheel}
       title={props.title ?? props.label}
-      whileTap={{ scale: 0.955 }}
-      style={{ backgroundColor: props.active ? "var(--color-tile-active)" : "var(--color-fill-1)" }}
-      transition={springs.snappy}
+      whileTap={{ scale: 0.975 }}
+      animate={{ scale: holding ? 0.968 : 1 }}
+      style={{
+        backgroundColor: props.active ? "var(--color-tile-active)" : "var(--color-fill-1)",
+        backfaceVisibility: "hidden",
+        willChange: "transform",
+      }}
+      transition={{ type: "spring", stiffness: 540, damping: 38, mass: 0.5 }}
       className={`relative flex h-10 w-full min-w-0 items-center overflow-hidden rounded-[12px] transition-colors duration-200 ${
         props.active ? "text-on-label" : "text-label"
       }`}
@@ -167,25 +161,9 @@ function ToggleTile(props: {
           className={`relative flex size-6 shrink-0 items-center justify-center rounded-full ${
             props.bareIcon ? "" : props.active ? props.activeIconBgClass ?? "bg-on-label/10" : "bg-fill-2"
           }`}
-          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -18, scale: holdProgress > 0 ? 1.14 : props.active ? 1.06 : 1 }}
-          transition={springs.peek}
+          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -14 }}
+          transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.55 }}
         >
-          {holdProgress > 0 && (
-            <svg aria-hidden viewBox="0 0 30 30" className="pointer-events-none absolute -inset-[3px] size-[30px] -rotate-90">
-              <circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" strokeWidth="1.6" opacity="0.22" />
-              <circle
-                cx="15"
-                cy="15"
-                r="13"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 13}
-                strokeDashoffset={2 * Math.PI * 13 * (1 - holdProgress)}
-              />
-            </svg>
-          )}
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
               key={props.glyphKey ?? (props.active ? "on" : "off")}
@@ -204,16 +182,7 @@ function ToggleTile(props: {
             </motion.span>
           </AnimatePresence>
 
-          {props.active && props.dot && (
-            <motion.span
-              key={`halo-${props.label}`}
-              className="pointer-events-none absolute inset-0 rounded-full"
-              style={{ background: props.dot }}
-              initial={{ opacity: 0.45, scale: 0.4 }}
-              animate={{ opacity: 0, scale: 2.1 }}
-              transition={{ duration: 0.6, ease: "easeOut" }}
-            />
-          )}
+
         </motion.span>
 
         <span className={`min-w-0 flex-1 ${props.labelPad ?? ""}`}>
@@ -515,7 +484,7 @@ function GlimTile() {
       state={state}
       active={active}
       onIcon={SunHorizon}
-      offIcon={MoonStars}
+      offIcon={FocusMoonIcon}
       iconClassName="text-[#ffb340]"
       dot="#ffb340"
       straight
@@ -741,25 +710,25 @@ export function SystemRow() {
 type PowerAction = "lock" | "sleep" | "restart" | "shutdown";
 
 /** Bold filled iPhone / SF-style Lock glyph. */
-function SfLockIcon({ size = 12, className }: { size?: number; className?: string }) {
+function SfLockIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10h1a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17.5 22h-11A2.5 2.5 0 0 1 4 19.5v-7A2.5 2.5 0 0 1 6.5 10h1Zm2.3 0h4.4V7.5a2.2 2.2 0 1 0-4.4 0V10Z" />
+      <path d="M6.8 9.6V7.4a5.2 5.2 0 0 1 10.4 0v2.2h.6A3.2 3.2 0 0 1 21 12.8v6.4a3.2 3.2 0 0 1-3.2 3.2H6.2A3.2 3.2 0 0 1 3 19.2v-6.4a3.2 3.2 0 0 1 3.2-3.2h.6Zm2.7 0h5V7.4a2.5 2.5 0 1 0-5 0v2.2Z" />
     </svg>
   );
 }
 
-/** Bold filled iPhone / SF-style Sleep crescent glyph. */
-function SfSleepIcon({ size = 12, className }: { size?: number; className?: string }) {
+/** Plump, bold iPhone Focus-style Sleep crescent glyph. */
+function SfSleepIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M20.4 14.9A8.8 8.8 0 0 1 9.1 3.6a.9.9 0 0 0-1.1-1.1A9.8 9.8 0 1 0 21.5 16a.9.9 0 0 0-1.1-1.1Z" />
+      <path d="M21.1 14.3a.85.85 0 0 1 .95 1.15A10.1 10.1 0 1 1 9.1 2.05a.85.85 0 0 1 1.05 1.04 6.65 6.65 0 0 0 10.95 11.21Z" />
     </svg>
   );
 }
 
-/** Bold rounded iPhone / SF-style Restart arc glyph. */
-function SfRestartIcon({ size = 12, className }: { size?: number; className?: string }) {
+/** Ultra-bold rounded iPhone / SF-style Restart arc glyph. */
+function SfRestartIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg
       width={size}
@@ -767,20 +736,20 @@ function SfRestartIcon({ size = 12, className }: { size?: number; className?: st
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2.9}
+      strokeWidth={3.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <path d="M20 12a8 8 0 1 1-2.35-5.65L20 8.7" />
-      <path d="M20 3.8v4.9h-4.9" />
+      <path d="M20.2 12.4a8.2 8.2 0 1 1-2.55-6L20.4 9.1" />
+      <path d="M20.6 3.8v5.5h-5.5" />
     </svg>
   );
 }
 
-/** Bold rounded iPhone / SF-style Shut down glyph. */
-function SfPowerIcon({ size = 12, className }: { size?: number; className?: string }) {
+/** Ultra-bold rounded iPhone / SF-style Shut down glyph. */
+function SfPowerIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg
       width={size}
@@ -788,26 +757,26 @@ function SfPowerIcon({ size = 12, className }: { size?: number; className?: stri
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={3}
+      strokeWidth={3.6}
       strokeLinecap="round"
       className={className}
       aria-hidden="true"
     >
-      <path d="M12 2.8v8.4" />
-      <path d="M17.3 5.6a8.2 8.2 0 1 1-10.6 0" />
+      <path d="M12 2.6v8.6" />
+      <path d="M17.6 5.8a8.1 8.1 0 1 1-11.2 0" />
     </svg>
   );
 }
 
-/** Bold filled iPhone / SF-style Notification Bell glyph. */
-function SfBellIcon({ size = 12, muted = false, className }: { size?: number; muted?: boolean; className?: string }) {
+/** Plump bold filled iPhone / SF-style Notification Bell glyph. */
+function SfBellIcon({ size = 14, muted = false, className }: { size?: number; muted?: boolean; className?: string }) {
   return muted ? (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M18 15.2V10a6 6 0 0 0-9.6-4.8l9.6 10Zm1.4 3.5-14-14a1.1 1.1 0 1 0-1.5 1.5l2.2 2.2A6 6 0 0 0 6 10v4.8l-1.6 2A1 1 0 0 0 5.2 18.5h10.4l2.3 2.3a1.1 1.1 0 0 0 1.5-1.5v-.6ZM9.5 20a2.6 2.6 0 0 0 5 0h-5Z" />
+      <path d="M19 14.4v-3.7A6.9 6.9 0 0 0 8.55 4.8L19 15.25v-.85ZM21.2 19.1 4.9 2.8a1.35 1.35 0 1 0-1.9 1.9l2.4 2.4A6.9 6.9 0 0 0 5 10.7v3.9l-1.75 2.15a1.25 1.25 0 0 0 .97 2.05h11.7l3.38 3.38a1.35 1.35 0 0 0 1.9-1.9v-1.18ZM9.1 20.1a3 3 0 0 0 5.8 0H9.1Z" />
     </svg>
   ) : (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12 2.5a1.2 1.2 0 0 1 1.2 1.2v.6A6.5 6.5 0 0 1 18.5 10.6v4.1l1.7 2.1a1 1 0 0 1-.8 1.7H4.6a1 1 0 0 1-.8-1.7l1.7-2.1v-4.1A6.5 6.5 0 0 1 10.8 4.3v-.6A1.2 1.2 0 0 1 12 2.5ZM9.4 20a2.7 2.7 0 0 0 5.2 0H9.4Z" />
+      <path d="M12 2a1.45 1.45 0 0 1 1.45 1.45v.5A6.9 6.9 0 0 1 19 10.7v3.9l1.75 2.15a1.25 1.25 0 0 1-.97 2.05H4.22a1.25 1.25 0 0 1-.97-2.05L5 14.6v-3.9a6.9 6.9 0 0 1 5.55-6.75v-.5A1.45 1.45 0 0 1 12 2ZM9.1 20.1a3 3 0 0 0 5.8 0H9.1Z" />
     </svg>
   );
 }
@@ -858,7 +827,7 @@ export function PowerActions() {
           title={t(label)}
           aria-label={t(label)}
         >
-          <Icon size={12} />
+          <Icon size={13.5} />
         </button>
       ))}
       <button
@@ -871,7 +840,7 @@ export function PowerActions() {
         aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-pressed={sounds === false}
       >
-        <SfBellIcon size={12} muted={sounds === false} />
+        <SfBellIcon size={13.5} muted={sounds === false} />
       </button>
     </div>
   );
