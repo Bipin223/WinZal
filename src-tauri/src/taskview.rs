@@ -10,8 +10,8 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
-    VIRTUAL_KEY, VK_LBUTTON, VK_LWIN, VK_TAB,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN,
+    VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
@@ -132,15 +132,6 @@ pub fn spawn_hot_corner(app: AppHandle) {
                 >= Duration::from_millis(140);
 
             if diagonal || held {
-                // Never hijack an active drag (e.g. selecting a screenshot area
-                // near the top-left corner) or an open Snipping Tool overlay.
-                let dragging = (unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } as u16) & 0x8000 != 0;
-                if dragging || crate::capture::is_region_capturing() || crate::display::is_snipping_foreground() {
-                    armed = false;
-                    entry = None;
-                    corner_since = None;
-                    continue;
-                }
                 let _ = task_view();
                 armed = false;
                 entry = None;

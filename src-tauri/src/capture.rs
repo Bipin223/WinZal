@@ -8,7 +8,6 @@ use std::borrow::Cow;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arboard::{Clipboard, ImageData};
@@ -93,26 +92,11 @@ fn display_affinity(hwnd: HWND) -> Option<WINDOW_DISPLAY_AFFINITY> {
         .map(|_| WINDOW_DISPLAY_AFFINITY(value))
 }
 
-static CAPTURING_REGION: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn is_region_capturing() -> bool {
-    CAPTURING_REGION.load(Ordering::Relaxed)
-}
-
-struct RegionGuard;
-impl Drop for RegionGuard {
-    fn drop(&mut self) {
-        CAPTURING_REGION.store(false, Ordering::Relaxed);
-    }
-}
-
 #[tauri::command]
 pub async fn screen_capture_region(window: tauri::WebviewWindow) -> Result<CaptureResult, String> {
     let raw = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
     let previous = display_affinity(HWND(raw as *mut _));
     let already_excluded = previous.is_some_and(|affinity| affinity.0 == WDA_EXCLUDEFROMCAPTURE.0);
-    CAPTURING_REGION.store(true, Ordering::Relaxed);
-    let _guard = RegionGuard;
 
     // Exclude WinZal from the captured pixels without hiding or dropping it
     // below normal windows. display.rs keeps WinZal visible and topmost,

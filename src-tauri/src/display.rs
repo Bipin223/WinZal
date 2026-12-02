@@ -423,12 +423,6 @@ fn is_snipping_process(name: &str) -> bool {
     matches!(name, "snippingtool.exe" | "screensketch.exe" | "screenclippinghost.exe")
 }
 
-/// True while Windows Snipping Tool / Screen Clipping owns the foreground.
-pub(crate) fn is_snipping_foreground() -> bool {
-    let fg = unsafe { GetForegroundWindow() };
-    let app = foreground_app(fg);
-    is_snipping_process(&app)
-}
 
 struct OverlaySearch {
     own: HWND,
