@@ -1,5 +1,20 @@
 [
   {
+    "version": "2.0.4",
+    "date": "2026-12-02",
+    "items": [
+      {
+        "en": "Power mode menu now shows only the four capsule battery icons (Saver, Balanced, Max, and Custom) without the redundant battery meter"
+      },
+      {
+        "en": "Restored the top-left Task View hot corner during screen captures while keeping WinZal visible instead of hiding to the tray"
+      },
+      {
+        "en": "Cleaned up unused capture-guard helpers with zero impact on animations or memory"
+      }
+    ]
+  },
+  {
     "version": "2.0.3",
     "date": "2026-12-02",
     "items": [
