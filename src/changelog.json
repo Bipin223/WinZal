@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.1.5",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Added a Glass borders toggle in Settings → Appearance → Liquid glass to hide specular border lines across the notch, panels, and satellites"
+      },
+      {
+        "en": "Trimmed extra WebView2 browser-shell background subsystems and tightened in-memory lyric caches for lower RAM with zero impact on CPU or iGPU smoothness"
+      }
+    ]
+  },
+  {
     "version": "2.1.4",
     "date": "2026-12-03",
     "items": [

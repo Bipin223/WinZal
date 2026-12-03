@@ -58,7 +58,7 @@ pub fn fps_helper(main_pid: u32) -> ! {
 }
 
 /// WebView2 args shared by both render modes (safe RAM trims without throttling GPU compositing).
-const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --enable-features=NetworkServiceInProcess --disable-extensions --disable-speech-api --disable-breakpad --js-flags=--max-old-space-size=64";
+const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --enable-features=NetworkServiceInProcess --disable-extensions --disable-speech-api --disable-breakpad --disable-domain-reliability --disable-default-apps --metrics-recording-only --js-flags=--max-old-space-size=64";
 
 fn render_mode_path() -> Option<std::path::PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;

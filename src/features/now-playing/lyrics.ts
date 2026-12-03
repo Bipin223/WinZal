@@ -37,8 +37,8 @@ const LYRIC_LEAD = 0.05;
 const parsed = new Map<string, Line[]>();
 const meta = new Map<string, { instrumental: boolean; hasLyrics: boolean }>();
 const credits = new Map<string, LyricCredit | null>();
-const PARSED_MAX = 30;
-const CREDIT_MAX = 48;
+const PARSED_MAX = 18;
+const CREDIT_MAX = 24;
 
 /** Share the Unison credit with the open view so it never refetches the whole song. */
 export function rememberCredit(key: string, credit: LyricCredit | null | undefined) {
