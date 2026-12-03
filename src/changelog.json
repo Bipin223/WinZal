@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.1.8",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Restored the original instant single-click power mode cycling and 220 ms hold-and-slide PowerMenu interaction from v2.0.1"
+      },
+      {
+        "en": "Restored original fluid springs (springs.snappy and springs.peek) across Overview tiles and Power capsule buttons alongside the original --in-process-gpu WebView2 pipeline"
+      }
+    ]
+  },
+  {
     "version": "2.1.7",
     "date": "2026-12-03",
     "items": [

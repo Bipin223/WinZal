@@ -125,13 +125,9 @@ function ToggleTile(props: {
       onContextMenu={props.onContextMenu}
       onWheel={props.onWheel}
       title={props.title ?? props.label}
-      whileTap={{ scale: 0.972 }}
-      style={{
-        backgroundColor: props.active ? "var(--color-tile-active)" : "var(--color-fill-1)",
-        backfaceVisibility: "hidden",
-        willChange: "transform",
-      }}
-      transition={{ type: "spring", stiffness: 540, damping: 38, mass: 0.5 }}
+      whileTap={{ scale: 0.955 }}
+      style={{ backgroundColor: props.active ? "var(--color-tile-active)" : "var(--color-fill-1)" }}
+      transition={springs.snappy}
       className={`relative flex h-10 w-full min-w-0 items-center overflow-hidden rounded-[12px] transition-colors duration-200 ${
         props.active ? "text-on-label" : "text-label"
       }`}
@@ -160,8 +156,8 @@ function ToggleTile(props: {
           className={`relative flex size-6 shrink-0 items-center justify-center rounded-full ${
             props.bareIcon ? "" : props.active ? props.activeIconBgClass ?? "bg-on-label/10" : "bg-fill-2"
           }`}
-          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -14 }}
-          transition={{ type: "spring", stiffness: 460, damping: 34, mass: 0.55 }}
+          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -18, scale: props.active ? 1.06 : 1 }}
+          transition={springs.peek}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -318,7 +314,6 @@ function PowerTile() {
   const settle = useRef(0);
   // A click on the tile while the popover is open closes it; do not also cycle.
   const suppressClick = useRef(0);
-  const clickTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     // Don't let the 5 s poll race a just-clicked mode and flip the tile back.
@@ -425,23 +420,10 @@ function PowerTile() {
             setMenuOpen(false);
             return;
           }
-          window.clearTimeout(clickTimer.current);
-          clickTimer.current = window.setTimeout(() => {
-            clickTimer.current = undefined;
-            select(next.mode);
-          }, 220);
+          select(next.mode);
         }}
-        onDoubleClick={() => {
-          window.clearTimeout(clickTimer.current);
-          clickTimer.current = undefined;
-          setMenuOpen((open) => !open);
-        }}
-        onHold={() => {
-          window.clearTimeout(clickTimer.current);
-          clickTimer.current = undefined;
-          setMenuOpen(true);
-        }}
-        holdMs={480}
+        onHold={() => setMenuOpen(true)}
+        holdMs={220}
         onContextMenu={(e) => {
           e.preventDefault();
           void systemControls.openUri("ms-settings:powersleep");
@@ -820,20 +802,24 @@ export function PowerActions() {
   return (
     <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/12 bg-fill-1 px-1 py-0.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]">
       {POWER_ACTIONS.map(({ id, label, icon: Icon }) => (
-        <button
+        <motion.button
           key={id}
           type="button"
           onClick={() => void systemControls.power(id)}
+          whileTap={{ scale: 0.9 }}
+          transition={springs.peek}
           className="relative flex size-[22px] items-center justify-center rounded-full text-label-2 transition-colors duration-150 hover:bg-fill-2 hover:text-label"
           title={t(label)}
           aria-label={t(label)}
         >
           <Icon size={13.5} />
-        </button>
+        </motion.button>
       ))}
-      <button
+      <motion.button
         type="button"
         onClick={toggleSounds}
+        whileTap={{ scale: 0.9 }}
+        transition={springs.peek}
         className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
           sounds === false ? "bg-red/15 text-red" : "text-label-2 hover:bg-fill-2 hover:text-label"
         }`}
@@ -842,7 +828,7 @@ export function PowerActions() {
         aria-pressed={sounds === false}
       >
         <SfBellIcon size={13.5} muted={sounds === false} />
-      </button>
+      </motion.button>
     </div>
   );
 }

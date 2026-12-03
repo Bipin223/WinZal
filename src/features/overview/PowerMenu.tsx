@@ -15,8 +15,8 @@ export type PowerOption = {
 
 /**
  * A compact horizontal strip above the Power tile with the four power modes as
- * capsule battery icons. Hold or double-click the tile to open, then pick a mode.
- * No labels, no tile backgrounds — the active mode has a dot underneath.
+ * capsule battery icons. Hold the tile to open, slide onto an icon and release
+ * (or click) to apply.
  */
 export function PowerMenu({
   options,
@@ -33,6 +33,7 @@ export function PowerMenu({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
+  const picked = useRef(false);
   closeRef.current = onClose;
 
   useEffect(() => {
@@ -45,6 +46,13 @@ export function PowerMenu({
       window.removeEventListener("pointerdown", onDown);
     };
   }, []);
+
+  const choose = (target: PowerMode) => {
+    if (picked.current || busy) return;
+    picked.current = true;
+    onPick(target);
+    onClose();
+  };
 
   return (
     <motion.div
@@ -66,10 +74,14 @@ export function PowerMenu({
             type="button"
             disabled={busy}
             onPointerDown={(event) => event.stopPropagation()}
+            onPointerUp={(event) => {
+              if (event.button !== 0) return;
+              event.stopPropagation();
+              choose(option.mode);
+            }}
             onClick={(event) => {
               event.stopPropagation();
-              onPick(option.mode);
-              onClose();
+              choose(option.mode);
             }}
             aria-label={option.label}
             className="group relative flex size-8 shrink-0 items-center justify-center rounded-full outline-none transition-opacity duration-150 focus-visible:ring-1 focus-visible:ring-white/25 disabled:opacity-40"
