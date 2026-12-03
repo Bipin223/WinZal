@@ -57,7 +57,11 @@ fn trim_async(include_renderer: bool) {
 fn trim_working_sets(include_renderer: bool) {
     let me = sysinfo::Pid::from_u32(std::process::id());
     let mut sys = sysinfo::System::new();
-    sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_memory());
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_memory().with_cmd(sysinfo::UpdateKind::OnlyIfNotSet),
+    );
 
     let mut pids = Vec::new();
     collect_children(&sys, me, &mut pids);
@@ -88,7 +92,7 @@ fn trim_working_sets(include_renderer: bool) {
                 if largest.is_none_or(|(size, _)| footprint > size) {
                     largest = Some((footprint, child_pid.as_u32()));
                 }
-                if child.memory() > 40 * 1024 * 1024 {
+                if child.memory() > 40 * 1024 * 1024 || is_gpu_process(child) {
                     skip.insert(child_pid.as_u32());
                 }
             }
@@ -100,7 +104,7 @@ fn trim_working_sets(include_renderer: bool) {
         // utilities instead of guessing which one paints.
         if !found_browser {
             for (pid, process) in sys.processes() {
-                if is_webview(process) && process.memory() > 40 * 1024 * 1024 {
+                if is_webview(process) && (process.memory() > 40 * 1024 * 1024 || is_gpu_process(process)) {
                     skip.insert(pid.as_u32());
                 }
             }
@@ -125,6 +129,10 @@ fn trim_working_sets(include_renderer: bool) {
 
 fn is_webview(process: &sysinfo::Process) -> bool {
     process.name().to_string_lossy().eq_ignore_ascii_case("msedgewebview2.exe")
+}
+
+fn is_gpu_process(process: &sysinfo::Process) -> bool {
+    process.cmd().iter().any(|arg| arg.to_string_lossy().contains("--type=gpu-process"))
 }
 
 fn collect_children(sys: &sysinfo::System, parent: sysinfo::Pid, out: &mut Vec<u32>) {
