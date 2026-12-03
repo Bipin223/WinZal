@@ -116,11 +116,11 @@ export function LyricEffect({
   fillColor?: LyricFillColor;
 }) {
   if (animation === "apple") return <AppleMusicText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} fillColor={fillColor} />;
-  if (animation === "fill") return <ContinuousFillText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} fillColor={fillColor} />;
+  if (animation === "continuous-fill") return <ContinuousFillText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} fillColor={fillColor} />;
   if (animation === "spark") return <SparkText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} keepRevealed={keepRevealed} />;
   return (
     <WordProgress
-      animation={animation === "word-fill" ? "fill" : animation}
+      animation={animation}
       text={text}
       start={start}
       end={end}

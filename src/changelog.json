@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.1.6",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Restored original --in-process-gpu WebView2 pipeline, single-layer NotchShape sizing, and removed resizing backdrop blur to eliminate open/close and tab-switch stutters on iGPU while lowering RAM"
+      },
+      {
+        "en": "Restored the original per-word Word fill sweep on the default fill key while keeping Continuous sweep as its own selectable option"
+      }
+    ]
+  },
+  {
     "version": "2.1.5",
     "date": "2026-12-03",
     "items": [

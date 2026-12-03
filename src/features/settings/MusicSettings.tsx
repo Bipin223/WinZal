@@ -39,8 +39,8 @@ export function MusicSettings() {
     { value: "word", label: t("Word by Word") },
     { value: "swipe", label: t("Swipe up") },
     { value: "apple", label: t("Apple Music") },
-    { value: "fill", label: "Continuous sweep" },
-    { value: "word-fill", label: "Word fill sweep" },
+    { value: "fill", label: "Word fill sweep" },
+    { value: "continuous-fill", label: "Continuous sweep" },
     { value: "liquid", label: "Liquid fill" },
     { value: "spark", label: "Spark" },
   ];

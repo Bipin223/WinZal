@@ -100,7 +100,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
       />
       <motion.div
         // clip instead of hidden: no scroll container, so focus/scrollIntoView can't shift the content.
-        className={`absolute inset-0 overflow-clip ${liquid ? "" : "bg-notch"}`}
+        className={`absolute inset-0 overflow-clip bg-notch ${liquid ? "liquid-surface" : ""}`}
         style={{
           borderTopLeftRadius: floating ? r : 0,
           borderTopRightRadius: floating ? r : 0,
@@ -108,16 +108,6 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
           borderBottomRightRadius: r,
         }}
       >
-        {liquid && (
-          <span
-            aria-hidden
-            className="liquid-surface pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 bg-notch"
-            style={{
-              width: Math.max(geometry.w, 1),
-              height: Math.max(geometry.h, 1),
-            }}
-          />
-        )}
         {liquid && (
           <span
             aria-hidden

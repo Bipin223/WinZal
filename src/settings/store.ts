@@ -27,7 +27,7 @@ export type LyricAnimation =
   | "swipe"
   | "apple"
   | "fill"
-  | "word-fill"
+  | "continuous-fill"
   | "liquid"
   | "spark";
 export type LyricEqualizerStyle = "bars" | "mirror" | "ticks";
@@ -411,7 +411,8 @@ settings.set((s) => {
       // supplies the new effects.
       lyricsAnimation: (() => {
         const stored = (s.appearance as { lyricsAnimation?: string } | undefined)?.lyricsAnimation;
-        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "word-fill", "liquid", "spark"];
+        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "continuous-fill", "liquid", "spark"];
+        if (stored === "word-fill") return "fill";
         if (stored === "focus" || stored === "stripe" || stored === "warp" || stored === "spot" || stored === "glitch" || stored === "orbit") return "word";
         if (stored === "ambient" || stored === "sway" || stored === "float") return "apple";
         if (stored === "irid") return "fill";
