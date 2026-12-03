@@ -314,6 +314,7 @@ pub fn run() {
             vault::vault_heartbeat,
             vault::vault_insert,
             vault::vault_save_password,
+            vault::vault_save_token,
             vault::vault_add_totp,
             vault::vault_delete,
             vault::vault_reveal,

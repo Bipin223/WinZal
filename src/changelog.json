@@ -17,6 +17,15 @@
       },
       {
         "en": "Replaced the circular hold ring on Overview tiles with a subtle, jitter-free micro-press and trimmed dead lyric styles and unused icons for lower memory overhead"
+      },
+      {
+        "en": "Added an API & Tokens tab to Vault with encrypted keys, optional Base URL, and one-click Copy or Insert"
+      },
+      {
+        "en": "Redesigned Shelf and Clipboard cards with a compact Top Center Liquid Glass action capsule, centered Expand preview button, smaller iPhone iMessage Ask AI pill, and zero-crop image fitting"
+      },
+      {
+        "en": "Added a customizable Button color picker in Settings → Appearance for switches, selection dots, and completed checkboxes"
       }
     ]
   },

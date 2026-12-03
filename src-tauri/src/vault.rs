@@ -58,6 +58,7 @@ const MAX_LOCK_SECS: u64 = 15 * 60;
 enum Kind {
     Password,
     Totp,
+    Token,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -406,7 +407,7 @@ pub async fn vault_insert(
         let _guard = state.lock.lock().unwrap();
         let data = load_full(&app, &state)?;
         require(&state, data.hello.is_some())?;
-        let item = data.items.iter().find(|i| i.id == id && i.kind == Kind::Password).ok_or("not-found")?;
+        let item = data.items.iter().find(|i| i.id == id && matches!(i.kind, Kind::Password | Kind::Token)).ok_or("not-found")?;
         let value = match field.as_str() {
             "username" => item.username.clone(),
             "password" => {
@@ -598,6 +599,48 @@ pub fn vault_save_password(
     save(&app, &data)
 }
 
+/// New (id = None) or edited API key / token with optional base URL.
+#[tauri::command]
+pub fn vault_save_token(
+    id: Option<String>,
+    name: String,
+    base_url: String,
+    token: String,
+    app: AppHandle,
+    state: State<'_, VaultState>,
+) -> Result<(), String> {
+    let _guard = state.lock.lock().unwrap();
+    let mut data = load_full(&app, &state)?;
+    if data.pin.is_none() {
+        return Err("no-pin".into());
+    }
+    let name = name.trim().to_string();
+    let token = token.trim().to_string();
+    if name.is_empty() || token.is_empty() {
+        return Err("missing".into());
+    }
+    let base_url = base_url.trim().to_string();
+    match id {
+        Some(id) => {
+            require(&state, data.pin_passwords)?;
+            let item = data.items.iter_mut().find(|i| i.id == id && i.kind == Kind::Token).ok_or("not-found")?;
+            item.name = name;
+            item.username = base_url;
+            item.secret = token;
+        }
+        None => data.items.push(Item {
+            id: new_id(),
+            kind: Kind::Token,
+            name,
+            username: base_url,
+            secret: token,
+            otp: Otp::default(),
+            created: now_secs(),
+        }),
+    }
+    save(&app, &data)
+}
+
 /// New 2FA entry. `secret` = typed base32 key or otpauth:// link; None = the scanned QR code.
 #[tauri::command]
 pub fn vault_add_totp(
@@ -644,7 +687,7 @@ pub fn vault_reveal(id: String, app: AppHandle, state: State<'_, VaultState>) ->
     let _guard = state.lock.lock().unwrap();
     let data = load_full(&app, &state)?;
     require(&state, data.pin_passwords)?;
-    let item = data.items.into_iter().find(|i| i.id == id && i.kind == Kind::Password).ok_or("not-found")?;
+    let item = data.items.into_iter().find(|i| i.id == id && matches!(i.kind, Kind::Password | Kind::Token)).ok_or("not-found")?;
     Ok(item.secret)
 }
 
@@ -659,7 +702,7 @@ pub fn vault_copy(id: String, field: String, app: AppHandle, state: State<'_, Va
     let item = data.items.iter().find(|i| i.id == id).ok_or("not-found")?;
     let (text, clear) = match (field.as_str(), item.kind) {
         ("username", _) => (item.username.clone(), false),
-        ("password", Kind::Password) => {
+        ("password", Kind::Password | Kind::Token) => {
             require(&state, data.pin_passwords)?;
             (item.secret.clone(), true)
         }

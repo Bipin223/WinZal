@@ -70,7 +70,7 @@ export function TodosView() {
                 aria-label={todo.done ? t("Mark as open") : t("Done")}
                 onClick={() => patch(todo.id, { done: !todo.done })}
                 className={`pressable flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] ${
-                  todo.done ? "border-green bg-green text-black" : "border-label-3"
+                  todo.done ? "border-[var(--button-color,var(--color-green))] bg-[var(--button-color,var(--color-green))] text-[var(--button-knob,#000000)]" : "border-label-3"
                 }`}
               >
                 <AnimatePresence initial={false}>

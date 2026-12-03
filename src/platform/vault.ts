@@ -13,7 +13,7 @@ import { showcase } from "../dev/showcase-data";
  * secret, not-otp, no-image, no-qr, no-scan, unreadable.
  */
 
-export type VaultKind = "password" | "totp";
+export type VaultKind = "password" | "totp" | "token";
 
 export interface VaultItem {
   id: string;
@@ -62,6 +62,8 @@ export const vault = {
   unlock: (pin: string) => call<void>("vault_unlock", { pin }),
   lock: () => call<void>("vault_lock"),
   savePassword: (p: { id: string | null; name: string; username: string; password: string }) => call<void>("vault_save_password", p),
+  saveToken: (p: { id: string | null; name: string; baseUrl: string; token: string }) =>
+    call<void>("vault_save_token", { id: p.id, name: p.name, baseUrl: p.baseUrl, token: p.token }),
   addTotp: (p: { name: string; account: string; secret: string | null }) => call<void>("vault_add_totp", p),
   remove: (id: string) => call<void>("vault_delete", { id }),
   reveal: (id: string) => call<string>("vault_reveal", { id }, false),
@@ -167,6 +169,8 @@ const mock = (() => {
         { id: "t2", kind: "totp", name: "Google", username: "linus.l4@gmail.com", secret: "", period: 30 },
         { id: "t3", kind: "totp", name: "Discord", username: "l4_player", secret: "", period: 30 },
         { id: "t4", kind: "totp", name: "Binance", username: "linus@hey.com", secret: "", period: 30 },
+        { id: "k1", kind: "token", name: "OpenAI API", username: "https://api.openai.com/v1", secret: "sk-proj-winzal-demo-key-9x8k2m", period: 30 },
+        { id: "k2", kind: "token", name: "GitHub PAT", username: "", secret: "ghp_WinZalDemoToken4x9k2mPq7", period: 30 },
       ]
     : [];
 
@@ -243,6 +247,26 @@ const mock = (() => {
             items = items.map((i) => (i.id === id ? { ...i, name: s("name").trim(), username: s("username").trim(), secret: s("password") } : i));
           } else {
             items.push({ id: crypto.randomUUID(), kind: "password", name: s("name").trim(), username: s("username").trim(), secret: s("password"), period: 30 });
+          }
+          break;
+        }
+        case "vault_save_token": {
+          if (!s("name").trim() || !s("token").trim()) throw "missing";
+          const id = a.id as string | null;
+          if (id) {
+            need(pinPasswords);
+            items = items.map((i) =>
+              i.id === id ? { ...i, name: s("name").trim(), username: s("baseUrl").trim(), secret: s("token").trim() } : i,
+            );
+          } else {
+            items.push({
+              id: crypto.randomUUID(),
+              kind: "token",
+              name: s("name").trim(),
+              username: s("baseUrl").trim(),
+              secret: s("token").trim(),
+              period: 30,
+            });
           }
           break;
         }

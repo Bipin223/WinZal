@@ -99,6 +99,8 @@ export interface Settings {
   /** Notch colours and shape. `accent: "auto"` follows the album art. */
   appearance: {
     accent: string;
+    /** Color for toggle switches and active control indicators (defaults to iOS green). */
+    buttonColor: string;
     material: "solid" | "dark" | "glass" | "liquid";
     /** Liquid glass body opacity, 0-100. Dynamic mode shifts it a little. */
     liquidIntensity: number;
@@ -270,6 +272,7 @@ const defaults: Settings = {
   vaultLockAfter: 10,
   appearance: {
     accent: "auto",
+    buttonColor: "#30d158",
     material: "solid",
     liquidIntensity: 56,
     liquidDynamic: true,
@@ -501,6 +504,7 @@ settings.set((s) => {
       })(),
       // The experimental RGB accent was removed; fall back to auto.
       accent: s.appearance?.accent === "rgb" ? defaults.appearance.accent : s.appearance?.accent ?? defaults.appearance.accent,
+      buttonColor: typeof s.appearance?.buttonColor === "string" && /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor) ? s.appearance.buttonColor : defaults.appearance.buttonColor,
       // Extra width is additive air now: 0 auto-fits exactly, and negative
       // values from the old fixed-width slider become 0 instead of clipping.
       islandWidth: (() => {

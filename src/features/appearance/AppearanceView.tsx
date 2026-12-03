@@ -16,9 +16,11 @@ import { useSecond } from "../../lib/useSecond";
 type Appearance = Settings["appearance"];
 
 export const ACCENTS = ["auto", "#0a84ff", "#30d158", "#ffd60a", "#ff9f0a", "#ff453a", "#bf5af2", "#ffffff"];
+export const BUTTON_COLORS = ["#30d158", "#0a84ff", "#bf5af2", "#ff453a", "#ff9f0a", "#ffd60a", "#ffffff"];
 const CLOCK_ACCENTS = ["#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#0a84ff", "#bf5af2", "#ffffff"];
 const DEFAULTS: Appearance = {
   accent: "auto",
+  buttonColor: "#30d158",
   material: "solid",
   liquidIntensity: 56,
   liquidDynamic: true,
@@ -384,6 +386,9 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
       )}
       <Section label={t("Accent")}>
         <Swatches value={a.accent} colors={ACCENTS} onChange={(accent) => set({ accent })} />
+      </Section>
+      <Section label={t("Button color")}>
+        <Swatches value={a.buttonColor} colors={BUTTON_COLORS} onChange={(buttonColor) => set({ buttonColor })} />
       </Section>
       {extra}
       <button
