@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AnimatePresence, motion, type Transition } from "motion/react";
 import { Drop, GearSix, Ghost, Lightning, PushPin } from "@phosphor-icons/react";
 import { FocusMoonIcon } from "../ui/glyphs";
@@ -527,7 +527,7 @@ export function Notch() {
           liquid={alertView ? false : appearance.material === "liquid"}
           borders={appearance.liquidBorders}
         >
-          <LiveSlot id={pillLive} open={status === "open"} recordingExtra={recordingExtra} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
+          <LiveSlot id={status === "open" ? null : pillLive} recordingExtra={recordingExtra} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
           {!alertView && clockWeather && !idleLine && status !== "open" && <ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} />}
           <AnimatePresence>
             {chargingView && <ChargingPulse key="charging" percent={charge.percent} />}
@@ -574,9 +574,7 @@ export function Notch() {
                       animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
                       exit={{ opacity: 0, transform: "translateY(-2px)", transition: content.exit }}
                     >
-                      <Suspense fallback={<div className="h-full" />}>
-                        <tab.View />
-                      </Suspense>
+                      <tab.View />
                     </motion.div>
                   </AnimatePresence>
                 </div>

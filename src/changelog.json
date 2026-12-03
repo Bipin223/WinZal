@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Restored v1.7.16's exact fluid open/close and face-switching engine: synchronous tab imports (no Suspense chunk hitches), clean LiveSlot unmount while open, and exact v1.7.16 WebView2 flags"
+      },
+      {
+        "en": "Kept all v2.1 features intact: Vault API & Tokens, unified Shelf & Clipboard, Continuous + Word fill lyrics, bold SF icons, crisp RefreshIcon, Glass borders toggle, and instant Power mode switching"
+      }
+    ]
+  },
+  {
     "version": "2.1.9",
     "date": "2026-12-03",
     "items": [
