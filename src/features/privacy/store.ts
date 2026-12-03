@@ -61,13 +61,7 @@ export function startPresentationMode() {
  * Snipping Tool and screen shares no longer record it. Ctrl+Alt+H toggles it.
  */
 export function startCapturePrivacy() {
-  let last: boolean | null = null;
-  const sync = () => {
-    const next = settings.get().presentation.hideCapture;
-    if (next === last) return;
-    last = next;
-    setCaptureHidden(next);
-  };
+  const sync = () => setCaptureHidden(settings.get().presentation.hideCapture);
   onCaptureToggle(() => {
     const hideCapture = !settings.get().presentation.hideCapture;
     updateSettings((s) => ({ presentation: { ...s.presentation, hideCapture } }));

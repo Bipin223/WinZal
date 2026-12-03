@@ -1,29 +1,16 @@
-import type { ReactNode } from "react";
 import type { Icon, IconWeight } from "@phosphor-icons/react";
-import { ArrowsOutSimple, Check } from "@phosphor-icons/react";
+import { Check } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "../design/motion";
 import { t } from "../i18n";
 import { ChatBubbleIcon } from "./ChatBubbleIcon";
 
-/** Compact, shrink-wrapped Liquid Glass top action capsule (`w-fit`, zero dead space). */
-export function CardActionCapsule({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={`wz-glass-ctrl inline-flex h-6 w-fit items-center gap-[1px] rounded-full p-[2px] transition-[opacity,transform] duration-150 ease-out ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** 20 px icon button inside a `CardActionCapsule`. */
-export function CardCapsuleButton({
+/** Glass circle used on clipboard and shelf cards. */
+export function CardButton({
   label,
   icon: I,
   copied = false,
   active = false,
-  danger = false,
   weight = "bold",
   className = "",
   onClick,
@@ -32,7 +19,6 @@ export function CardCapsuleButton({
   icon: Icon;
   copied?: boolean;
   active?: boolean;
-  danger?: boolean;
   weight?: IconWeight;
   className?: string;
   onClick: () => void;
@@ -42,16 +28,9 @@ export function CardCapsuleButton({
       type="button"
       aria-label={label}
       title={label}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={`pressable relative flex size-5 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-out active:scale-90 ${
-        active
-          ? "bg-[#ffd60a]/20 text-[#ffd60a] hover:bg-[#ffd60a]/30"
-          : danger
-            ? "text-white/90 hover:bg-[#ff453a]/35 hover:text-[#ff8a80]"
-            : "text-white/90 hover:bg-white/20 hover:text-white"
+      onClick={onClick}
+      className={`pressable flex size-7 items-center justify-center rounded-full border border-white/10 backdrop-blur-md transition-[background-color,color,opacity,transform,border-color] duration-200 ease-out hover:scale-105 hover:border-white/25 ${
+        active ? "bg-white text-black" : "bg-black/35 text-white hover:bg-black/55"
       } ${className}`}
     >
       <span className="relative flex size-full items-center justify-center rounded-full">
@@ -61,7 +40,7 @@ export function CardCapsuleButton({
             className="pointer-events-none absolute inset-0 rounded-full border border-white/70"
             initial={{ opacity: 0.7, scale: 0.55 }}
             animate={{ opacity: 0, scale: 1.55 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
+            transition={{ duration: 0.55, ease: "easeOut" }}
           />
         )}
         <AnimatePresence initial={false}>
@@ -74,7 +53,7 @@ export function CardCapsuleButton({
               exit={{ opacity: 0, scale: 0.6 }}
               transition={springs.snappy}
             >
-              <Check size={11} weight="bold" />
+              <Check size={14} weight="bold" />
             </motion.span>
           ) : (
             <motion.span
@@ -85,37 +64,11 @@ export function CardCapsuleButton({
               exit={{ opacity: 0, scale: 0.7 }}
               transition={springs.snappy}
             >
-              <I size={11} weight={weight} />
+              <I size={14} weight={weight} />
             </motion.span>
           )}
         </AnimatePresence>
       </span>
-    </button>
-  );
-}
-
-/** Centered 26 px frosted Liquid Glass circle for expanding image cards. */
-export function CardExpandButton({
-  label = t("Preview"),
-  className = "",
-  onClick,
-}: {
-  label?: string;
-  className?: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={`wz-glass-ctrl pressable flex size-[26px] items-center justify-center rounded-full text-white/95 transition-[opacity,transform,filter] duration-150 ease-out hover:scale-105 hover:brightness-110 active:scale-95 ${className}`}
-    >
-      <ArrowsOutSimple size={12} weight="bold" />
     </button>
   );
 }
@@ -135,19 +88,16 @@ export function CopyCheck({ size = 14, className = "" }: { size?: number; classN
   );
 }
 
-/** Compact 22 px Liquid Glass Ask AI pill with the solid iPhone iMessage icon. */
+/** Large, consistent Ask AI action with the chat-bubble icon. */
 export function AskAIPill({ onClick, className = "" }: { onClick: () => void; className?: string }) {
   return (
     <button
       type="button"
       aria-label={t("Ask AI")}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={`wz-glass-ctrl pressable inline-flex h-[22px] w-fit items-center justify-center gap-[5px] rounded-full pr-[9px] pl-[7px] text-[10.5px] font-semibold tracking-[-0.01em] whitespace-nowrap text-white transition-[opacity,transform,filter] duration-150 ease-out hover:brightness-110 active:scale-95 ${className}`}
+      onClick={onClick}
+      className={`pressable flex h-8 items-center justify-center gap-1.5 rounded-full border border-white/20 bg-black/60 text-[11px] font-semibold text-white backdrop-blur-md transition-[background-color,opacity,transform,border-color] duration-200 ease-out hover:scale-[1.02] hover:border-white/30 hover:bg-black/75 ${className}`}
     >
-      <ChatBubbleIcon size={11} weight="fill" />
+      <ChatBubbleIcon size={16} weight="bold" />
       {t("Ask AI")}
     </button>
   );

@@ -1,4 +1,3 @@
-import { levelColor } from "./levelColor";
 import { motion } from "motion/react";
 import { Cpu, type Icon } from "@phosphor-icons/react";
 import { WifiOnIcon } from "../../ui/glyphs";
@@ -67,7 +66,9 @@ export function SystemView() {
 }
 
 /** Traffic-light colors only when it gets critical, otherwise everything stays monochrome. */
-export { levelColor };
+export function levelColor(level: number): string {
+  return level >= 90 ? "var(--color-red)" : level >= 70 ? "var(--color-orange)" : "var(--color-label)";
+}
 
 function Row(props: { i: number; tick: number; icon: Icon; label: string; detail: string; values: number[]; max: number; value: string; level: number }) {
   const I = props.icon;

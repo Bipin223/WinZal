@@ -29,10 +29,10 @@ import { requestSize } from "../../notch/size";
 import { tabs } from "../../notch/tabs";
 import { holdOpen } from "../../notch/useNotchState";
 import { autostart, display, fetchFps, fpsHelperReady, requestToastAccess, secrets, systemControls, toastAccess, unlockFps, type ChangelogEntry, type MonitorInfo, type SecretName, type ToastAccess } from "../../platform/services";
-import { settings, updateAsk, updateSettings, type AskProvider, type Settings, type TypeRole, type VaultLockAfter, DEFAULT_TYPOGRAPHY } from "../../settings/store";
+import { settings, updateAsk, updateSettings, type AskProvider, type Settings, type TypeRole, DEFAULT_TYPOGRAPHY } from "../../settings/store";
 import { TYPE_ROLES, typeValues } from "../appearance/typography";
-import { MediaPlayIcon, RefreshIcon } from "../../ui/glyphs";
 import { ChatBubbleIcon } from "../../ui/ChatBubbleIcon";
+import { MediaPlayIcon, RefreshIcon } from "../../ui/glyphs";
 import { DiscordLogo } from "../../ui/brands";
 import { Button, Group, Row, Segmented, Select, Slider, Switch, TextField } from "../../ui/controls";
 import { SelectedDot } from "../../ui/SelectedDot";
@@ -851,21 +851,6 @@ function Privacy() {
       <Row label={t("Recording dots")}>
         <Switch label={t("Recording dots")} checked={s.privacyDots} onChange={(privacyDots) => updateSettings({ privacyDots })} />
       </Row>
-      <Row label={t("Lock vault after")}>
-        <Select
-          value={String(s.vaultLockAfter)}
-          onChange={(v) => updateSettings({ vaultLockAfter: Number(v) as VaultLockAfter })}
-          options={[
-            { value: "0", label: t("Immediately") },
-            { value: "5", label: "5s" },
-            { value: "10", label: "10s" },
-            { value: "30", label: "30s" },
-            { value: "60", label: "1m" },
-            { value: "300", label: "5m" },
-          ]}
-          width="w-32"
-        />
-      </Row>
     </Group>
   );
 }
@@ -894,6 +879,7 @@ function Typography() {
           options={[
             { value: "inter", label: "Inter" },
             { value: "onest", label: "Onest" },
+            { value: "system", label: "System" },
             { value: "mono", label: "Mono" },
           ]}
           width="w-32"
@@ -1599,7 +1585,7 @@ function Tools() {
               onDragEnd={() => setDragging(null)}
               whileDrag={{ scale: 1.02 }}
               className={`group relative flex h-9 cursor-grab items-center gap-2.5 px-3 active:cursor-grabbing ${
-                dragging === tool.id ? "notch-panel z-10 rounded-[10px] shadow-[0_6px_18px_rgb(0_0_0/0.45)]" : ""
+                dragging === tool.id ? "z-10 rounded-[10px] bg-elevated shadow-[0_6px_18px_rgb(0_0_0/0.45)]" : ""
               }`}
             >
               <DotsSixVertical size={13} weight="bold" className="-ml-1 text-label-4 transition-colors group-hover:text-label-3" />

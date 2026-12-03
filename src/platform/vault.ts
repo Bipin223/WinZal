@@ -13,7 +13,7 @@ import { showcase } from "../dev/showcase-data";
  * secret, not-otp, no-image, no-qr, no-scan, unreadable.
  */
 
-export type VaultKind = "password" | "totp" | "token";
+export type VaultKind = "password" | "totp";
 
 export interface VaultItem {
   id: string;
@@ -62,14 +62,10 @@ export const vault = {
   unlock: (pin: string) => call<void>("vault_unlock", { pin }),
   lock: () => call<void>("vault_lock"),
   savePassword: (p: { id: string | null; name: string; username: string; password: string }) => call<void>("vault_save_password", p),
-  saveToken: (p: { id: string | null; name: string; baseUrl: string; token: string }) =>
-    call<void>("vault_save_token", { id: p.id, name: p.name, baseUrl: p.baseUrl, token: p.token }),
   addTotp: (p: { name: string; account: string; secret: string | null }) => call<void>("vault_add_totp", p),
   remove: (id: string) => call<void>("vault_delete", { id }),
   reveal: (id: string) => call<string>("vault_reveal", { id }, false),
   copy: (id: string, field: "username" | "password" | "code") => call<void>("vault_copy", { id, field }, false),
-  insert: (id: string, field: "username" | "password") => call<void>("vault_insert", { id, field }, false),
-  heartbeat: () => call<boolean>("vault_heartbeat", {}, false),
   codes: () => call<VaultCode[]>("vault_codes", {}, false),
   options: (pinPasswords: boolean, pinTotp: boolean) => call<void>("vault_options", { pinPasswords, pinTotp }),
   changePin: (pin: string) => call<void>("vault_change_pin", { pin }),
@@ -107,37 +103,6 @@ async function withHello<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-
-/** Deferred auto-lock timer when the Vault tab unmounts (notch closed or tab switched). */
-let autoLockTimer: number | undefined;
-
-export function cancelVaultAutoLock() {
-  if (autoLockTimer !== undefined) {
-    window.clearTimeout(autoLockTimer);
-    autoLockTimer = undefined;
-  }
-}
-
-export function lockVaultImmediately() {
-  cancelVaultAutoLock();
-  vaultStatus.set((s) => (s ? { ...s, unlocked: false } : s));
-  void vault.lock();
-}
-
-export function scheduleVaultAutoLock(seconds: number) {
-  cancelVaultAutoLock();
-  if (!vaultStatus.get()?.unlocked) return;
-  if (seconds <= 0) {
-    lockVaultImmediately();
-    return;
-  }
-  autoLockTimer = window.setTimeout(() => {
-    autoLockTimer = undefined;
-    vaultStatus.set((s) => (s ? { ...s, unlocked: false } : s));
-    void vault.lock();
-  }, seconds * 1000);
-}
-
 /** Error text from a rejected call (Tauri rejects with the plain string). */
 export function vaultError(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
@@ -169,8 +134,6 @@ const mock = (() => {
         { id: "t2", kind: "totp", name: "Google", username: "linus.l4@gmail.com", secret: "", period: 30 },
         { id: "t3", kind: "totp", name: "Discord", username: "l4_player", secret: "", period: 30 },
         { id: "t4", kind: "totp", name: "Binance", username: "linus@hey.com", secret: "", period: 30 },
-        { id: "k1", kind: "token", name: "OpenAI API", username: "https://api.openai.com/v1", secret: "sk-proj-winzal-demo-key-9x8k2m", period: 30 },
-        { id: "k2", kind: "token", name: "GitHub PAT", username: "", secret: "ghp_WinZalDemoToken4x9k2mPq7", period: 30 },
       ]
     : [];
 
@@ -197,7 +160,7 @@ const mock = (() => {
       items: items.map(({ secret: _, ...i }) => i),
     }),
     async call<T>(cmd: string, a: Record<string, unknown>): Promise<T> {
-      if (cmd !== "vault_lock" && cmd !== "vault_heartbeat") await new Promise((r) => setTimeout(r, 60));
+      await new Promise((r) => setTimeout(r, 60));
       const s = (k: string) => String(a[k] ?? "");
       switch (cmd) {
         case "vault_setup":
@@ -250,26 +213,6 @@ const mock = (() => {
           }
           break;
         }
-        case "vault_save_token": {
-          if (!s("name").trim() || !s("token").trim()) throw "missing";
-          const id = a.id as string | null;
-          if (id) {
-            need(pinPasswords);
-            items = items.map((i) =>
-              i.id === id ? { ...i, name: s("name").trim(), username: s("baseUrl").trim(), secret: s("token").trim() } : i,
-            );
-          } else {
-            items.push({
-              id: crypto.randomUUID(),
-              kind: "token",
-              name: s("name").trim(),
-              username: s("baseUrl").trim(),
-              secret: s("token").trim(),
-              period: 30,
-            });
-          }
-          break;
-        }
         case "vault_add_totp": {
           if (!s("name").trim()) throw "missing";
           const secret = a.secret as string | null;
@@ -291,14 +234,6 @@ const mock = (() => {
           need(field === "password" ? pinPasswords : field === "code" ? pinTotp : false);
           break;
         }
-        case "vault_insert": {
-          const field = s("field");
-          need(field === "password" ? pinPasswords : false);
-          await new Promise((r) => setTimeout(r, 140));
-          break;
-        }
-        case "vault_heartbeat":
-          return unlocked as T;
         case "vault_codes": {
           need(pinTotp);
           const t = now();

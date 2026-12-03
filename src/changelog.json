@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.3",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Restored the smooth v1.7.16 animation engine, springs, layout, and WebView2 pipeline"
+      },
+      {
+        "en": "Kept the newer bold iPhone/SF-style icons across controls, media, Wi-Fi, Bluetooth, Vault, Recording, and Ask"
+      }
+    ]
+  },
+  {
     "version": "2.2.2",
     "date": "2026-12-03",
     "items": [

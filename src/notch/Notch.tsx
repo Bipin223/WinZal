@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AnimatePresence, motion, type Transition } from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue, type Transition } from "motion/react";
 import { Drop, GearSix, Ghost, Lightning, PushPin } from "@phosphor-icons/react";
 import { FocusMoonIcon } from "../ui/glyphs";
 import { content, springs } from "../design/motion";
 import { useNowPlaying } from "../platform/media";
 import { uiFontFamily } from "../ui/font";
-import { isNative, keyboardFocus, onNativeBlur, onNativeHover, onShortcut, onSilentExit, onTrayOpen, setHitRect, setMemoryLow, setNotchHeight, setSilent } from "../platform/native";
+import { isNative, keyboardFocus, onNativeBlur, onNativeHover, onShortcut, onSilentExit, onTrayOpen, screenLuminance, setHitRect, setMemoryLow, setNotchHeight, setSilent } from "../platform/native";
 import { PrivacyDots } from "../features/privacy/PrivacyDots";
 import { FOCUS_CLICKS, focusMode, setFocusMode } from "./focus";
 import { silentMode, setSilentMode } from "./silent";
@@ -26,7 +26,8 @@ import { notifications } from "../notifications/store";
 import { DOCK_HEIGHT, HEADER_HEIGHT, geometry, openGeometry, type NotchGeometry } from "./geometry";
 import { HeaderButton, headerSlot } from "./header";
 import { ClockMeta, CompactClock } from "./ClockFace";
-import { RECORDING_GUESS, RecordingBadge, useRecording } from "./recording";
+import { LiveRightInset } from "./liveEdges";
+import { RECORDING_EXTRA, RECORDING_INSET, RecordingBadge, useRecording } from "./recording";
 import { sizeOverride } from "./size";
 import { lyricsTextWidth } from "../features/now-playing/lyricsWidth";
 import { DARK_SURFACE, LIGHT_SURFACE, isLightColor, useThemeLight } from "../features/appearance/theme";
@@ -86,10 +87,37 @@ export function Notch() {
   const [callTitleWidth, setCallTitleWidth] = useState(0);
   const clockRow = useRef<HTMLDivElement>(null);
   const { tools: toolSettings, display: displaySettings, appearance, gaming } = settings.use();
-  // Silent mode is the only ghost; game transparency caps alpha at 0.62.
+  const [backdropLum, setBackdropLum] = useState(0.5);
+  const liquidDynamic = appearance.material === "liquid" && appearance.liquidDynamic;
+  useEffect(() => {
+    if (!liquidDynamic) {
+      setBackdropLum(0.5);
+      return;
+    }
+    let alive = true;
+    const read = () =>
+      void screenLuminance().then((value) => {
+        if (alive) setBackdropLum(Math.min(1, Math.max(0, value)));
+      });
+    read();
+    const id = window.setInterval(read, 3000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [liquidDynamic]);
+  // Silent mode is the only ghost; game transparency reuses the Glass alpha (0.62).
   const ghostOpacity = silent && status !== "open" ? (appearance.ghostSolid ? 1 : 0.28) : 1;
-  const liquidAlpha = Math.min(100, Math.max(0, appearance.liquidIntensity)) / 100;
-  const materialAlpha = appearance.material === "liquid" ? liquidAlpha : 1;
+  const liquidLevel = Math.min(100, Math.max(0, appearance.liquidIntensity)) / 100;
+  // Dynamic mode adds its brightness shift and readability layer. Manual mode
+  // is pure opacity: 0% is fully clear, 100% is fully solid.
+  const liquidBase = appearance.liquidDynamic
+    ? 0.04 + 0.76 * Math.pow(liquidLevel, 0.72)
+    : liquidLevel;
+  const liquidAlpha = appearance.liquidDynamic
+    ? Math.min(0.86, Math.max(0.03, liquidBase + (backdropLum - 0.5) * 0.22))
+    : liquidBase;
+  const materialAlpha = appearance.material === "liquid" ? liquidAlpha : appearance.material === "glass" ? 0.62 : appearance.material === "dark" ? 0.82 : 1;
   // Gaming transparency used to pin Glass at 0.62. Liquid keeps its own
   // intensity (still capped at 0.62) so the game pill and satellites match.
   const notchAlpha = gaming.transparent && gamingLive
@@ -222,25 +250,13 @@ export function Notch() {
   // Screen recording gets its own chip at the right end of the closed pill.
   const { recording, since } = useRecording();
   const showRecording = recording && !idleLine && status !== "open" && !alertView;
-  // Measure the real chip (dot + elapsed text) instead of reserving a fixed
-  // width. The pill then extends exactly as far as the chip needs, and grows
-  // when the timer crosses an hour, never leaving an empty gap.
-  const recordingRef = useRef<HTMLDivElement>(null);
-  const [recordingWidth, setRecordingWidth] = useState(0);
-  useEffect(() => {
-    if (!showRecording) return;
-    const el = recordingRef.current;
-    if (!el) return;
-    const report = () => setRecordingWidth(Math.ceil(el.offsetWidth));
-    const ro = new ResizeObserver(report);
-    ro.observe(el);
-    report();
-    return () => ro.disconnect();
-  }, [showRecording]);
-  // 8 px from the right edge + an 8 px gap before the live content.
-  const recordingExtra = showRecording ? (recordingWidth || RECORDING_GUESS) + 16 : 0;
   // Recording keeps the pill's dynamic left edge and extends only to the right.
-  const recordingShift = recordingExtra / 2;
+  const recordingShift = showRecording ? RECORDING_EXTRA / 2 : 0;
+  const rightInset = useMotionValue(0);
+  useEffect(() => {
+    const control = animate(rightInset, showRecording ? RECORDING_INSET : 0, springs.snappy);
+    return () => control.stop();
+  }, [showRecording, rightInset]);
   // The idle line never passes through the small notch: line → slightly bigger line on
   // hover → open, and straight back to the line on close.
   const lineIdle = idleLine && !alert;
@@ -312,13 +328,13 @@ export function Notch() {
   const clockContent = measuredClockWidth > 0 ? measuredClockWidth : 206 + clockExtra;
   const clockShapeWidth =
     Math.min(740, Math.max(76, clockContent + extraWidth + (status === "peek" ? 16 : 0))) +
-    (showRecording ? recordingExtra : 0);
+    (showRecording ? RECORDING_EXTRA : 0);
   // Battery alerts get their own compact capsule instead of the resting pill.
   const CAPSULE_PILL_W = 112;
   const restingWidth =
     clockPill && status !== "open"
       ? clockShapeWidth
-      : finalShape.w + recordingExtra + lyricsExtra + callTitleExtra;
+      : finalShape.w + (showRecording ? RECORDING_EXTRA : 0) + lyricsExtra + callTitleExtra;
   const displayShape = alertView
     ? { ...finalShape, w: CAPSULE_PILL_W, h: 30, r: 15, ear: 0 }
     : { ...finalShape, w: restingWidth };
@@ -343,6 +359,12 @@ export function Notch() {
   const timerShift = switchSatellite ? 40 : 0;
   const surface = appearance.theme === "custom" ? appearance.themeColor : light ? LIGHT_SURFACE : DARK_SURFACE;
   const surfaceLight = isLightColor(surface);
+  // Dynamic mode also protects the text: as the glass gets clearer, a soft
+  // content scrim fades in so labels never sit directly on bright desktop.
+  const readableGuard =
+    appearance.material === "liquid" && appearance.liquidDynamic
+      ? Math.max(0, 1 - Math.min(100, appearance.liquidIntensity) / 45) * 0.3
+      : 0;
   const transition = useTransitionFor(status, displayShape, lyricTarget > 0 || callTitleExtra > 0, liveEnded);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
@@ -435,29 +457,28 @@ export function Notch() {
     return () => window.clearTimeout(id);
   }, [status]);
 
-  // After a minute closed, page out the WebView2 shell, utilities and the main
-  // process. While a live pill animates the renderer keeps its normal target
-  // and stays fully resident; only the idle pill pages the renderer out too.
+  // After a minute closed, let WebView2 lower its memory target; the first
+  // hover/peek restores normal before the notch opens, so paging stays hidden.
+  // Do not trim the working set while the panel is open: paging out live
+  // compositor pages was the only source of periodic hitches.
   useEffect(() => {
-    if (status !== "closed") {
+    if (status !== "closed" || gamingLive) {
       setMemoryLow(false);
       return;
     }
     let repeat: number | undefined;
     const id = window.setTimeout(() => {
-      const live = !!pillLive;
-      const trim = () => setMemoryLow(!live, live ? false : true);
-      trim();
+      setMemoryLow(true);
       // A long-running closed notch should return to the low floor even after
       // small background touches; doing this while closed keeps it invisible.
-      repeat = window.setInterval(trim, MEMORY_LOW_REPEAT_MS);
+      repeat = window.setInterval(() => setMemoryLow(true), MEMORY_LOW_REPEAT_MS);
     }, MEMORY_LOW_AFTER_MS);
     return () => {
       window.clearTimeout(id);
       if (repeat !== undefined) window.clearInterval(repeat);
       setMemoryLow(false);
     };
-  }, [status, pillLive]);
+  }, [status, gamingLive]);
 
   // 1–9 switches tools while open and not typing.
   useEffect(() => {
@@ -476,7 +497,7 @@ export function Notch() {
       className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-opacity duration-200"
       data-surface={surfaceLight ? "light" : "dark"}
       data-material={appearance.material}
-      data-liquid-borders={appearance.liquidBorders ? "on" : "off"}
+      data-readable={readableGuard > 0.01 ? "true" : "false"}
       // In the browser the notch moves inside the window; natively the whole window moves (display.rs).
       style={{
         ["--accent" as string]: appearance.accent === "auto" ? np?.accent : appearance.accent,
@@ -525,9 +546,12 @@ export function Notch() {
           elevated={status === "open"}
           floating={alertView ? true : floating}
           liquid={alertView ? false : appearance.material === "liquid"}
-          borders={appearance.liquidBorders}
+          scrim={alertView ? 0 : readableGuard}
+          scrimLight={surfaceLight}
         >
-          <LiveSlot id={status === "open" ? null : pillLive} recordingExtra={recordingExtra} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
+          <LiveRightInset.Provider value={rightInset}>
+            <LiveSlot id={status === "open" ? null : pillLive} recording={showRecording} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
+          </LiveRightInset.Provider>
           {!alertView && clockWeather && !idleLine && status !== "open" && <ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} />}
           <AnimatePresence>
             {chargingView && <ChargingPulse key="charging" percent={charge.percent} />}
@@ -540,7 +564,7 @@ export function Notch() {
           )}
           <AnimatePresence>
             {showRecording && (
-              <RecordingBadge key="recording" since={since} measureRef={recordingRef} className="absolute top-1/2 right-2 -translate-y-1/2" />
+              <RecordingBadge key="recording" since={since} className="absolute top-1/2 right-2 -translate-y-1/2" />
             )}
           </AnimatePresence>
 
@@ -552,9 +576,9 @@ export function Notch() {
                 style={{ width: size.w, height: size.h, marginLeft: -size.w / 2 }}
                 // Opacity + a short slide only: scaling or blurring the whole
                 // panel re-rasterizes the visualization and reads as jank.
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1, transition: content.enter }}
-                exit={{ opacity: 0, transition: content.exit }}
+                initial={{ opacity: 0, transform: "translateY(-4px)" }}
+                animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
+                exit={{ opacity: 0, transform: "translateY(-3px)", transition: content.exit }}
               >
                 <Header
                   title={t(tab.label)}
@@ -566,9 +590,17 @@ export function Notch() {
                   }}
                 />
                 <div className="relative min-h-0 flex-1 overflow-clip">
-                  <div key={tab.id} className="absolute inset-0">
-                    <tab.View />
-                  </div>
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.div
+                      key={tab.id}
+                      className="absolute inset-0"
+                      initial={{ opacity: 0, transform: "translateY(2px)" }}
+                      animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
+                      exit={{ opacity: 0, transform: "translateY(-2px)", transition: content.exit }}
+                    >
+                      <tab.View />
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
                 <Dock tabs={visible} activeId={tab.id} />
               </motion.div>
@@ -600,13 +632,13 @@ export function Notch() {
               aria-hidden
               data-drag-handle
               data-edge-drag
-              className="pointer-events-auto absolute inset-y-0 left-0 z-20 w-1.5 cursor-ew-resize"
+              className="pointer-events-auto absolute inset-y-0 left-0 z-20 w-1.5 cursor-ew-resize rounded-l-[inherit] transition-colors duration-150 hover:bg-white/10"
             />
             <div
               aria-hidden
               data-drag-handle
               data-edge-drag
-              className="pointer-events-auto absolute inset-y-0 right-0 z-20 w-1.5 cursor-ew-resize"
+              className="pointer-events-auto absolute inset-y-0 right-0 z-20 w-1.5 cursor-ew-resize rounded-r-[inherit] transition-colors duration-150 hover:bg-white/10"
             />
           </>
         )}
@@ -815,7 +847,7 @@ function Header({ title, onDragStart, onSilent }: { title: string; onDragStart: 
           active={focus}
           onClick={() => setFocusMode(!focus)}
         >
-          <FocusMoonIcon size={13} className={focus ? "opacity-100" : "opacity-80"} />
+          <FocusMoonIcon size={14} />
         </HeaderButton>
         <HeaderButton label={isPinned ? t("Unpin") : t("Keep open")} active={isPinned} onClick={togglePin}>
           <PushPin size={14} weight={isPinned ? "fill" : "bold"} />

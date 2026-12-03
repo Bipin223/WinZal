@@ -37,12 +37,14 @@ export function MusicSettings() {
   ];
   const animations: { value: Settings["appearance"]["lyricsAnimation"]; label: string }[] = [
     { value: "word", label: t("Word by Word") },
-    { value: "swipe", label: t("Swipe up") },
     { value: "apple", label: t("Apple Music") },
     { value: "fill", label: "Word fill sweep" },
-    { value: "continuous-fill", label: "Continuous sweep" },
+    { value: "glitch", label: "Glitch scramble" },
     { value: "liquid", label: "Liquid fill" },
+    { value: "spot", label: "Spotlight" },
     { value: "spark", label: "Spark" },
+    { value: "orbit", label: "Orbit" },
+    { value: "ambient", label: "Ambient" },
   ];
 
   return (
@@ -266,7 +268,6 @@ export function MusicSettings() {
                         <LyricAnimationPreview
                           animation={animation.value}
                           keepRevealed={a.lyricsKeepRevealed}
-                          fillColor={a.lyricsFillColor}
                         />
                       ) : (
                         <div className="flex h-full items-center justify-center px-1">
@@ -282,17 +283,6 @@ export function MusicSettings() {
                 ))}
               </div>
             </div>
-            <Row label={t("Lyric color")}>
-              <Segmented
-                id="lyrics-fill-color"
-                value={a.lyricsFillColor}
-                onChange={(lyricsFillColor) => set({ lyricsFillColor })}
-                options={[
-                  { value: "white", label: t("White") },
-                  { value: "accent", label: t("Album accent") },
-                ]}
-              />
-            </Row>
             {a.lyricsAnimation === "spark" && (
               <Row label={t("Keep sung words visible")}>
                 <Switch

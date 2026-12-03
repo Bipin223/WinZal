@@ -1,7 +1,7 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Moon,
+  MoonStars,
   SpeakerHigh,
   SpeakerLow,
   SpeakerNone,
@@ -47,7 +47,6 @@ function ToggleTile(props: {
   glyphKey?: string;
   iconClassName?: string;
   onClick: () => void;
-  onDoubleClick?: () => void;
   /** Short press-and-hold opens the attached panel. Tap still does the primary action. */
   onHold?: () => void;
   /** Hold duration in ms. Default 420; Power uses a quick hold. */
@@ -72,34 +71,44 @@ function ToggleTile(props: {
   const Off = props.offIcon;
   const size = props.iconSize ?? 17;
   const swap = props.straight ? 0 : props.active ? -30 : 30;
+  const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<number | undefined>(undefined);
-  const holdActive = useRef(false);
+  const holdFrame = useRef<number | undefined>(undefined);
   const holdFired = useRef(false);
   const holdOrigin = useRef({ x: 0, y: 0 });
 
   useEffect(
     () => () => {
       window.clearTimeout(holdTimer.current);
+      cancelAnimationFrame(holdFrame.current ?? 0);
     },
     [],
   );
 
   const stopHold = () => {
     window.clearTimeout(holdTimer.current);
-    holdActive.current = false;
+    cancelAnimationFrame(holdFrame.current ?? 0);
+    setHoldProgress(0);
   };
 
   const startHold = (e: React.PointerEvent) => {
     if (!props.onHold || e.button !== 0) return;
     stopHold();
     holdFired.current = false;
-    holdActive.current = true;
     holdOrigin.current = { x: e.screenX, y: e.screenY };
     const holdMs = Math.max(1, props.holdMs ?? 420);
+    const began = performance.now();
+    const tick = () => {
+      const progress = Math.min(1, (performance.now() - began) / holdMs);
+      setHoldProgress(progress);
+      if (progress < 1) holdFrame.current = requestAnimationFrame(tick);
+    };
+    holdFrame.current = requestAnimationFrame(tick);
     holdTimer.current = window.setTimeout(() => {
       holdFired.current = true;
-      holdActive.current = false;
+      setHoldProgress(1);
       props.onHold?.();
+      window.setTimeout(() => setHoldProgress(0), 160);
       // Keep the guard until the pointer is actually released. A fixed timer
       // expired while the button was still held, so a long press released later
       // fired a normal click (turning Wi-Fi/Bluetooth off).
@@ -116,7 +125,7 @@ function ToggleTile(props: {
   };
 
   const moveHold = (e: React.PointerEvent) => {
-    if (!props.onHold || !holdActive.current) return;
+    if (!props.onHold || holdProgress === 0) return;
     if (Math.hypot(e.screenX - holdOrigin.current.x, e.screenY - holdOrigin.current.y) > 8) stopHold();
   };
 
@@ -141,10 +150,6 @@ function ToggleTile(props: {
           }
           props.onClick();
         }}
-        onDoubleClick={() => {
-          if (holdFired.current) return;
-          props.onDoubleClick?.();
-        }}
         onPointerDown={startHold}
         onPointerMove={moveHold}
         onPointerUp={stopHold}
@@ -156,9 +161,25 @@ function ToggleTile(props: {
           className={`relative flex size-6 shrink-0 items-center justify-center rounded-full ${
             props.bareIcon ? "" : props.active ? props.activeIconBgClass ?? "bg-on-label/10" : "bg-fill-2"
           }`}
-          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -18, scale: props.active ? 1.06 : 1 }}
+          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -18, scale: holdProgress > 0 ? 1.14 : props.active ? 1.06 : 1 }}
           transition={springs.peek}
         >
+          {holdProgress > 0 && (
+            <svg aria-hidden viewBox="0 0 30 30" className="pointer-events-none absolute -inset-[3px] size-[30px] -rotate-90">
+              <circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" strokeWidth="1.6" opacity="0.22" />
+              <circle
+                cx="15"
+                cy="15"
+                r="13"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 13}
+                strokeDashoffset={2 * Math.PI * 13 * (1 - holdProgress)}
+              />
+            </svg>
+          )}
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
               key={props.glyphKey ?? (props.active ? "on" : "off")}
@@ -177,7 +198,16 @@ function ToggleTile(props: {
             </motion.span>
           </AnimatePresence>
 
-
+          {props.active && props.dot && (
+            <motion.span
+              key={`halo-${props.label}`}
+              className="pointer-events-none absolute inset-0 rounded-full"
+              style={{ background: props.dot }}
+              initial={{ opacity: 0.45, scale: 0.4 }}
+              animate={{ opacity: 0, scale: 2.1 }}
+              transition={{ duration: 0.6, ease: "easeOut" }}
+            />
+          )}
         </motion.span>
 
         <span className={`min-w-0 flex-1 ${props.labelPad ?? ""}`}>
@@ -228,8 +258,8 @@ function FocusTile() {
       label={t("Do not disturb")}
       state={active ? t("On") : t("Off")}
       active={active}
-      onIcon={Moon}
-      offIcon={Moon}
+      onIcon={FocusMoonIcon}
+      offIcon={FocusMoonIcon}
       straight
       bareIcon
       iconSize={22}
@@ -356,7 +386,7 @@ function PowerTile() {
     busyRef.current = true;
     settle.current = Date.now() + 20_000;
     setBusy(true);
-    setEnergy((e) => (e ? { ...e, saver: target === "saver", scheme: target } : { plugged: true, batterySaver: false, custom: false, saver: target === "saver", scheme: target }));
+    setEnergy((e) => (e ? { ...e, saver: target === "saver", scheme: target } : e));
     let finished = false;
     // The Lenovo helper can hang (stale helper / hidden UAC). Never leave the
     // tile on "…" forever: clear it and let the user retry.
@@ -393,10 +423,8 @@ function PowerTile() {
   return (
     <div
       className="relative min-w-0"
-      onPointerDownCapture={(e) => {
-        if (menuOpen && !(e.target instanceof Element && e.target.closest("[data-power-menu]"))) {
-          suppressClick.current = Date.now() + 450;
-        }
+      onPointerDownCapture={() => {
+        if (menuOpen) suppressClick.current = Date.now() + 450;
       }}
     >
       <ToggleTile
@@ -467,7 +495,7 @@ function GlimTile() {
       state={state}
       active={active}
       onIcon={SunHorizon}
-      offIcon={FocusMoonIcon}
+      offIcon={MoonStars}
       iconClassName="text-[#ffb340]"
       dot="#ffb340"
       straight
@@ -713,18 +741,7 @@ function SfSleepIcon({ size = 14, className }: { size?: number; className?: stri
 /** Ultra-bold rounded iPhone / SF-style Restart arc glyph. */
 function SfRestartIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={3.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
       <path d="M20.2 12.4a8.2 8.2 0 1 1-2.55-6L20.4 9.1" />
       <path d="M20.6 3.8v5.5h-5.5" />
     </svg>
@@ -734,17 +751,7 @@ function SfRestartIcon({ size = 14, className }: { size?: number; className?: st
 /** Ultra-bold rounded iPhone / SF-style Shut down glyph. */
 function SfPowerIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={3.6}
-      strokeLinecap="round"
-      className={className}
-      aria-hidden="true"
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.6} strokeLinecap="round" className={className} aria-hidden="true">
       <path d="M12 2.6v8.6" />
       <path d="M17.6 5.8a8.1 8.1 0 1 1-11.2 0" />
     </svg>
@@ -771,10 +778,13 @@ const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon }[] = [
   { id: "shutdown", label: "Shut down", icon: SfPowerIcon },
 ];
 
-/** iPhone Control Capsule: bold SF-style power actions plus notification-sound mute toggle. */
+/** Minimal, icon-only power actions plus the notification-sound toggle. */
 export function PowerActions() {
+  const [confirm, setConfirm] = useState<PowerAction | null>(null);
   const [sounds, setSounds] = useState<boolean | null>(null);
+  const timer = useRef<number | undefined>(undefined);
 
+  useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     let alive = true;
     void systemControls
@@ -799,35 +809,77 @@ export function PowerActions() {
       .catch(() => setSounds(!next));
   };
 
+  const run = (id: PowerAction) => {
+    if (id === "lock" || id === "sleep") {
+      void systemControls.power(id);
+      return;
+    }
+    if (confirm === id) {
+      clearTimeout(timer.current);
+      setConfirm(null);
+      void systemControls.power(id);
+      return;
+    }
+    setConfirm(id);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setConfirm(null), 3000);
+  };
+
   return (
-    <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/12 bg-fill-1 px-1 py-0.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]">
-      {POWER_ACTIONS.map(({ id, label, icon: Icon }) => (
-        <motion.button
-          key={id}
-          type="button"
-          onClick={() => void systemControls.power(id)}
-          whileTap={{ scale: 0.9 }}
-          transition={springs.peek}
-          className="relative flex size-[22px] items-center justify-center rounded-full text-label-2 transition-colors duration-150 hover:bg-fill-2 hover:text-label"
-          title={t(label)}
-          aria-label={t(label)}
-        >
-          <Icon size={13.5} />
-        </motion.button>
-      ))}
+    <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex items-center rounded-full border border-white/10 bg-fill-2 p-0.5 shadow-[0_5px_14px_rgba(0,0,0,0.24)] backdrop-blur-md">
+        {POWER_ACTIONS.map(({ id, label, icon: Icon }, index) => {
+          const armed = confirm === id;
+          return (
+            <Fragment key={id}>
+              {index > 0 && <span aria-hidden className="mx-0.5 h-3 w-px shrink-0 bg-separator" />}
+              <motion.button
+                type="button"
+                onClick={() => run(id)}
+                whileTap={{ scale: 0.9 }}
+                transition={springs.peek}
+                className={`relative flex size-6 items-center justify-center rounded-full transition-colors duration-150 ${
+                  armed ? "text-red" : "text-label-2"
+                }`}
+                title={armed ? t("Sure?") : t(label)}
+                aria-label={t(label)}
+              >
+                <Icon size={13} />
+                {armed && (
+                  <motion.span
+                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-red/45"
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={springs.peek}
+                  />
+                )}
+                {armed && (
+                  <motion.span
+                    className="absolute inset-x-1 bottom-0 h-0.5 origin-left rounded-full bg-red"
+                    initial={{ scaleX: 1 }}
+                    animate={{ scaleX: 0 }}
+                    transition={{ duration: 3, ease: "linear" }}
+                  />
+                )}
+              </motion.button>
+            </Fragment>
+          );
+        })}
+      </div>
       <motion.button
         type="button"
         onClick={toggleSounds}
         whileTap={{ scale: 0.9 }}
         transition={springs.peek}
-        className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-          sounds === false ? "bg-red/15 text-red" : "text-label-2 hover:bg-fill-2 hover:text-label"
+        className={`relative flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
+          sounds === false ? "bg-fill-3 text-label" : "text-label-2"
         }`}
         title={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-pressed={sounds === false}
       >
         <SfBellIcon size={13.5} muted={sounds === false} />
+        {sounds === false && <span className="pointer-events-none absolute right-1.5 bottom-1.5 size-[4px] rounded-full bg-red shadow-[0_0_5px_rgba(255,69,58,0.7)]" />}
       </motion.button>
     </div>
   );

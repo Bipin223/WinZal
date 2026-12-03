@@ -14,13 +14,12 @@ import {
   Tray,
   type Icon,
 } from "@phosphor-icons/react";
-import { VaultDockIcon } from "../ui/glyphs";
 import { ChatBubbleIcon } from "../ui/ChatBubbleIcon";
+import { VaultDockIcon } from "../ui/glyphs";
 import { DiscordLogo } from "../ui/brands";
 import { OverviewView } from "../features/overview/OverviewView";
-import { AppsIcon } from "../features/apps/AppsIcon";
-
 import { AppsView } from "../features/apps/AppsView";
+import { AppsIcon } from "../features/apps/AppsIcon";
 import { NowPlayingView } from "../features/now-playing/NowPlayingView";
 import { TimerView } from "../features/timer/TimerView";
 import { TodosView } from "../features/todos/TodosView";
@@ -29,13 +28,13 @@ import { ClipboardView } from "../features/clipboard/ClipboardView";
 import { ShelfView } from "../features/shelf/ShelfView";
 import { AskView } from "../features/ask/AskView";
 import { ConvertView } from "../features/convert/ConvertView";
+
 import { WeatherView } from "../features/weather/WeatherView";
 import { SystemView } from "../features/system/SystemView";
 import { DiscordView } from "../features/discord/DiscordView";
 import { RecordingView } from "../features/recording/RecordingView";
 import { VaultView } from "../features/vault/VaultView";
 import { SettingsView } from "../features/settings/SettingsView";
-
 
 /**
  * Registry of all tools in the open notch. New tool = new entry here

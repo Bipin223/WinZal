@@ -1,6 +1,3 @@
-/** Shared with the overview: clicking the activity flies the cover here. */
-export const ARTWORK_LAYOUT_ID = "now-playing-artwork";
-
 import { useEffect, useState } from "react";
 
 /** A missing cover only counts after this long (track changes often send one late). */

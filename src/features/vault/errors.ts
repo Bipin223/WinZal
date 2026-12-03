@@ -17,8 +17,6 @@ export function errorText(code: string): string {
       return t("Paste a QR code or enter the key first");
     case "clipboard":
       return t("Clipboard busy, try again");
-    case "insert-failed":
-      return t("Couldn’t insert — copy instead");
     case "hello-cancel":
       return t("Cancelled");
     case "hello-failed":

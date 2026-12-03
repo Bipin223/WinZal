@@ -1,5 +1,4 @@
 ﻿import { createStore } from "../lib/store";
-import { isNative } from "../platform/native";
 import type { MotionStyle } from "../design/motion";
 import type { AlarmDuration, AlarmSound } from "../lib/sound";
 import { isClockStyle, type ClockStyle } from "../notch/clockStyles";
@@ -18,18 +17,18 @@ export type TypeRole = "caption" | "footnote" | "body" | "title" | "display";
 export type TypeAxis = { size: number; weight: number };
 
 /** Lyric entrance effects; `word` is the retained original. */
-export type UiFont = "inter" | "onest" | "mono";
-export type VaultLockAfter = 0 | 5 | 10 | 30 | 60 | 300;
+export type UiFont = "inter" | "onest" | "system" | "mono";
 
-export type LyricFillColor = "white" | "accent";
 export type LyricAnimation =
   | "word"
-  | "swipe"
   | "apple"
   | "fill"
-  | "continuous-fill"
+  | "glitch"
   | "liquid"
-  | "spark";
+  | "spot"
+  | "spark"
+  | "orbit"
+  | "ambient";
 export type LyricEqualizerStyle = "bars" | "mirror" | "ticks";
 export type LyricGlowStyle = "none" | "wave" | "aurora" | "bokeh" | "leaves";
 
@@ -84,8 +83,6 @@ export interface Settings {
   };
   /** Dots like on iPhone: mic/camera (green) or screen recording (red) in use. */
   privacyDots: boolean;
-  /** Seconds after leaving the Vault tab before auto-locking (0 = immediately). */
-  vaultLockAfter: VaultLockAfter;
   /** Windows toasts + island notification cards. Off stops the native listener. */
   notifications: boolean;
   /** Hide Windows' own toast banner; notifications stay in the center for WinZal. */
@@ -99,13 +96,11 @@ export interface Settings {
   /** Notch colours and shape. `accent: "auto"` follows the album art. */
   appearance: {
     accent: string;
-    /** Color for toggle switches and active control indicators (defaults to iOS green). */
-    buttonColor: string;
-    material: "solid" | "liquid";
-    /** Liquid glass body opacity, 0-100 (presets: Clear 30, Glass 62, Dark glass 82). */
+    material: "solid" | "dark" | "glass" | "liquid";
+    /** Liquid glass body opacity, 0-100. Dynamic mode shifts it a little. */
     liquidIntensity: number;
-    /** Show subtle specular border lines on Liquid Glass surfaces and panels. */
-    liquidBorders: boolean;
+    /** Adapt the liquid glass to the brightness behind the notch. */
+    liquidDynamic: boolean;
     /** Dark, light, follow Windows, or a custom island color with matching text. */
     theme: "dark" | "light" | "system" | "custom";
     /** Surface color for the custom theme. Text switches automatically. */
@@ -189,8 +184,6 @@ export interface Settings {
     lyricsAnimation: LyricAnimation;
     /** Spark: keep already-sung words visible instead of dimming them again. */
     lyricsKeepRevealed: boolean;
-    /** Word fill sweep color: crisp white + white glow, or album/visualizer accent + accent glow. */
-    lyricsFillColor: LyricFillColor;
     /** true = hardware acceleration (smoother, more RAM); false = software/CPU (less RAM, more CPU). */
     gpuAcceleration: boolean;
     /** GPU mode when acceleration is on: auto, integrated, or discrete. */
@@ -230,8 +223,7 @@ export const TOOL_IDS = [
   "vault",
 ] as const;
 
-/** In browser/localhost preview, keep Vault and Discord enabled by default for quick testing. */
-const DEFAULT_OFF = isNative ? new Set<string>(["discord", "vault"]) : new Set<string>();
+const DEFAULT_OFF = new Set<string>(["discord", "vault"]);
 
 const defaults: Settings = {
   openMode: "hover",
@@ -269,13 +261,11 @@ const defaults: Settings = {
   },
   typography: { ...DEFAULT_TYPOGRAPHY },
   privacyDots: true,
-  vaultLockAfter: 10,
   appearance: {
     accent: "auto",
-    buttonColor: "default",
     material: "solid",
-    liquidIntensity: 62,
-    liquidBorders: false,
+    liquidIntensity: 56,
+    liquidDynamic: true,
     theme: "dark",
     themeColor: "#141416",
     style: "dynamic",
@@ -299,7 +289,7 @@ const defaults: Settings = {
     clockStyle: "classic",
     clockSplitHeight: 62,
     ghostSolid: false,
-    lyricsInPill: !isNative,
+    lyricsInPill: false,
     lyricsLayout: "inline",
     motion: 100,
     motionStyle: "smooth",
@@ -318,7 +308,6 @@ const defaults: Settings = {
     lyricsGlowStyle: "aurora",
     lyricsAnimation: "word",
     lyricsKeepRevealed: false,
-    lyricsFillColor: "white",
     gpuAcceleration: false,
     gpuPreference: "igpu",
   },
@@ -371,9 +360,6 @@ settings.set((s) => {
     ...defaults,
     ...s,
     hideWindowsBanners: s.hideWindowsBanners !== false,
-    vaultLockAfter: ([0, 5, 10, 30, 60, 300] as const).includes(s.vaultLockAfter as VaultLockAfter)
-      ? (s.vaultLockAfter as VaultLockAfter)
-      : defaults.vaultLockAfter,
     profile: {
       name: s.profile?.name ?? "",
       photo: s.profile?.photo ?? "",
@@ -411,16 +397,14 @@ settings.set((s) => {
       // supplies the new effects.
       lyricsAnimation: (() => {
         const stored = (s.appearance as { lyricsAnimation?: string } | undefined)?.lyricsAnimation;
-        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "continuous-fill", "liquid", "spark"];
-        if (stored === "word-fill") return "fill";
-        if (stored === "focus" || stored === "stripe" || stored === "warp" || stored === "spot" || stored === "glitch" || stored === "orbit") return "word";
-        if (stored === "ambient" || stored === "sway" || stored === "float") return "apple";
+        const valid: LyricAnimation[] = ["word", "apple", "fill", "glitch", "liquid", "spot", "spark", "orbit", "ambient"];
+        if (stored === "focus" || stored === "stripe" || stored === "warp") return "spot";
+        if (stored === "sway" || stored === "float") return "ambient";
         if (stored === "irid") return "fill";
         if (stored === "duet") return "word";
         return valid.includes(stored as LyricAnimation) ? (stored as LyricAnimation) : "word";
       })(),
       lyricsKeepRevealed: s.appearance?.lyricsKeepRevealed === true,
-      lyricsFillColor: s.appearance?.lyricsFillColor === "accent" ? "accent" : "white",
       // Old Default / Large / Small / Big / Biggest become one continuous size.
       lyricsTextSize: (() => {
         const legacy = s.appearance as { lyricsTextSize?: number; lyricsSize?: string } | undefined;
@@ -432,7 +416,7 @@ settings.set((s) => {
       uiFont: (() => {
         const stored = s.appearance as { uiFont?: string; lyricsFont?: string } | undefined;
         const value = stored?.uiFont ?? stored?.lyricsFont;
-        const valid: UiFont[] = ["inter", "onest", "mono"];
+        const valid: UiFont[] = ["inter", "onest", "system", "mono"];
         return valid.includes(value as UiFont) ? (value as UiFont) : "inter";
       })(),
       // Old bold/regular choice became two continuous weight sliders.
@@ -505,16 +489,6 @@ settings.set((s) => {
       })(),
       // The experimental RGB accent was removed; fall back to auto.
       accent: s.appearance?.accent === "rgb" ? defaults.appearance.accent : s.appearance?.accent ?? defaults.appearance.accent,
-      material: s.appearance?.material === "solid" ? "solid" : s.appearance?.material ? "liquid" : defaults.appearance.material,
-      liquidIntensity: (() => {
-        const rawMat = (s.appearance as { material?: string } | undefined)?.material;
-        if (rawMat === "glass") return 62;
-        if (rawMat === "dark") return 82;
-        const stored = (s.appearance as { liquidIntensity?: number } | undefined)?.liquidIntensity;
-        return typeof stored === "number" ? Math.min(100, Math.max(0, Math.round(stored))) : defaults.appearance.liquidIntensity;
-      })(),
-      liquidBorders: s.appearance?.liquidBorders === true,
-      buttonColor: typeof s.appearance?.buttonColor === "string" && (s.appearance.buttonColor === "default" || /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor)) ? (s.appearance.buttonColor.toLowerCase() === "#30d158" ? "default" : s.appearance.buttonColor) : defaults.appearance.buttonColor,
       // Extra width is additive air now: 0 auto-fits exactly, and negative
       // values from the old fixed-width slider become 0 instead of clipping.
       islandWidth: (() => {

@@ -46,7 +46,7 @@ use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM
 /// file by calling DPAPI blindly.
 const ENTROPY: &[u8] = b"WinZal vault v1";
 /// Unlocked stays unlocked this long after the last action (the UI also locks on leave).
-const UNLOCK_IDLE: Duration = Duration::from_secs(300);
+const UNLOCK_IDLE: Duration = Duration::from_secs(120);
 /// Passwords and codes leave the clipboard after this.
 const CLEAR_AFTER: Duration = Duration::from_secs(30);
 const FREE_ATTEMPTS: u32 = 5;
@@ -58,7 +58,6 @@ const MAX_LOCK_SECS: u64 = 15 * 60;
 enum Kind {
     Password,
     Totp,
-    Token,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -387,177 +386,6 @@ pub fn vault_lock(state: State<'_, VaultState>) {
     *state.hello_key.lock().unwrap() = None;
 }
 
-/// Keep the unlocked Rust session alive while the Vault tab is open.
-#[tauri::command]
-pub fn vault_heartbeat(state: State<'_, VaultState>) -> bool {
-    is_unlocked(&state)
-}
-
-/// Type a username or password directly into the last non-WinZal foreground
-/// window via Win32 SendInput (no clipboard, no auto-submit).
-#[tauri::command]
-pub async fn vault_insert(
-    id: String,
-    field: String,
-    app: AppHandle,
-    state: State<'_, VaultState>,
-    focus: State<'_, crate::FocusState>,
-) -> Result<(), String> {
-    let text = {
-        let _guard = state.lock.lock().unwrap();
-        let data = load_full(&app, &state)?;
-        require(&state, data.hello.is_some())?;
-        let item = data.items.iter().find(|i| i.id == id && matches!(i.kind, Kind::Password | Kind::Token)).ok_or("not-found")?;
-        let value = match field.as_str() {
-            "username" => item.username.clone(),
-            "password" => {
-                require(&state, data.pin_passwords)?;
-                item.secret.clone()
-            }
-            _ => return Err("field".into()),
-        };
-        if value.is_empty() {
-            return Err("empty".into());
-        }
-        value
-    };
-    let target = focus.last_target();
-    if target == 0 {
-        return Err("insert-failed".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || send_text_to_window(target, &text))
-        .await
-        .map_err(|_| "insert-failed".to_string())?
-}
-
-fn is_target_elevated(hwnd: windows::Win32::Foundation::HWND) -> bool {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
-    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
-
-    unsafe {
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == 0 {
-            return false;
-        }
-        let Ok(proc_handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            // Access denied on PROCESS_QUERY_LIMITED_INFORMATION indicates a higher-privilege/protected process.
-            return true;
-        };
-        let mut target_token = HANDLE::default();
-        let target_elevated = if OpenProcessToken(proc_handle, TOKEN_QUERY, &mut target_token).is_ok() {
-            let mut elev = TOKEN_ELEVATION::default();
-            let mut len = 0u32;
-            let ok = GetTokenInformation(
-                target_token,
-                TokenElevation,
-                Some(&mut elev as *mut _ as *mut _),
-                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-                &mut len,
-            )
-            .is_ok();
-            let _ = CloseHandle(target_token);
-            ok && elev.TokenIsElevated != 0
-        } else {
-            true
-        };
-        let _ = CloseHandle(proc_handle);
-        if !target_elevated {
-            return false;
-        }
-        // Only blocked by UIPI if our own process is not elevated.
-        let mut self_token = HANDLE::default();
-        let self_elevated = if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut self_token).is_ok() {
-            let mut elev = TOKEN_ELEVATION::default();
-            let mut len = 0u32;
-            let ok = GetTokenInformation(
-                self_token,
-                TokenElevation,
-                Some(&mut elev as *mut _ as *mut _),
-                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-                &mut len,
-            )
-            .is_ok();
-            let _ = CloseHandle(self_token);
-            ok && elev.TokenIsElevated != 0
-        } else {
-            false
-        };
-        !self_elevated
-    }
-}
-
-fn send_text_to_window(target: isize, text: &str) -> Result<(), String> {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindow, IsWindowVisible, SetForegroundWindow};
-
-    let hwnd = HWND(target as *mut _);
-    unsafe {
-        if !IsWindow(Some(hwnd)).as_bool() || !IsWindowVisible(hwnd).as_bool() {
-            return Err("insert-failed".into());
-        }
-        if is_target_elevated(hwnd) {
-            return Err("insert-failed".into());
-        }
-        let _ = SetForegroundWindow(hwnd);
-        // Give Windows a brief beat to transfer focus to the target window.
-        let mut focused = false;
-        for _ in 0..12 {
-            if GetForegroundWindow() == hwnd {
-                focused = true;
-                break;
-            }
-            thread::sleep(Duration::from_millis(15));
-        }
-        if !focused {
-            return Err("insert-failed".into());
-        }
-        thread::sleep(Duration::from_millis(30));
-
-        let units: Vec<u16> = text.encode_utf16().collect();
-        let mut inputs: Vec<INPUT> = Vec::with_capacity(units.len() * 2);
-        for code in units {
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: VIRTUAL_KEY(0),
-                        wScan: code,
-                        dwFlags: KEYEVENTF_UNICODE,
-                        time: 0,
-                        dwExtraInfo: 0,
-                    },
-                },
-            });
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT {
-                        wVk: VIRTUAL_KEY(0),
-                        wScan: code,
-                        dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                        time: 0,
-                        dwExtraInfo: 0,
-                    },
-                },
-            });
-        }
-        if inputs.is_empty() {
-            return Err("empty".into());
-        }
-        let sent = SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-        if sent == 0 {
-            return Err("insert-failed".into());
-        }
-    }
-    Ok(())
-}
-
 /// New (id = None) or edited password. Editing needs the PIN when passwords are protected.
 #[tauri::command]
 pub fn vault_save_password(
@@ -592,48 +420,6 @@ pub fn vault_save_password(
             name,
             username,
             secret: password,
-            otp: Otp::default(),
-            created: now_secs(),
-        }),
-    }
-    save(&app, &data)
-}
-
-/// New (id = None) or edited API key / token with optional base URL.
-#[tauri::command]
-pub fn vault_save_token(
-    id: Option<String>,
-    name: String,
-    base_url: String,
-    token: String,
-    app: AppHandle,
-    state: State<'_, VaultState>,
-) -> Result<(), String> {
-    let _guard = state.lock.lock().unwrap();
-    let mut data = load_full(&app, &state)?;
-    if data.pin.is_none() {
-        return Err("no-pin".into());
-    }
-    let name = name.trim().to_string();
-    let token = token.trim().to_string();
-    if name.is_empty() || token.is_empty() {
-        return Err("missing".into());
-    }
-    let base_url = base_url.trim().to_string();
-    match id {
-        Some(id) => {
-            require(&state, data.pin_passwords)?;
-            let item = data.items.iter_mut().find(|i| i.id == id && i.kind == Kind::Token).ok_or("not-found")?;
-            item.name = name;
-            item.username = base_url;
-            item.secret = token;
-        }
-        None => data.items.push(Item {
-            id: new_id(),
-            kind: Kind::Token,
-            name,
-            username: base_url,
-            secret: token,
             otp: Otp::default(),
             created: now_secs(),
         }),
@@ -687,7 +473,7 @@ pub fn vault_reveal(id: String, app: AppHandle, state: State<'_, VaultState>) ->
     let _guard = state.lock.lock().unwrap();
     let data = load_full(&app, &state)?;
     require(&state, data.pin_passwords)?;
-    let item = data.items.into_iter().find(|i| i.id == id && matches!(i.kind, Kind::Password | Kind::Token)).ok_or("not-found")?;
+    let item = data.items.into_iter().find(|i| i.id == id && i.kind == Kind::Password).ok_or("not-found")?;
     Ok(item.secret)
 }
 
@@ -702,7 +488,7 @@ pub fn vault_copy(id: String, field: String, app: AppHandle, state: State<'_, Va
     let item = data.items.iter().find(|i| i.id == id).ok_or("not-found")?;
     let (text, clear) = match (field.as_str(), item.kind) {
         ("username", _) => (item.username.clone(), false),
-        ("password", Kind::Password | Kind::Token) => {
+        ("password", Kind::Password) => {
             require(&state, data.pin_passwords)?;
             (item.secret.clone(), true)
         }

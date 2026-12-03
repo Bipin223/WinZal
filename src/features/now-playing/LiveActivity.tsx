@@ -12,7 +12,7 @@ import { LyricEffect } from "./LyricEffect";
 import { lyricsTextWidth } from "./lyricsWidth";
 import { uiFontFamily } from "../../ui/font";
 import { LiveEdge } from "../../notch/liveEdges";
-import { settings, type LyricAnimation, type LyricFillColor } from "../../settings/store";
+import { settings, type LyricAnimation } from "../../settings/store";
 import { t } from "../../i18n";
 
 /**
@@ -100,7 +100,6 @@ export function LiveActivity({ np }: { np: NowPlaying }) {
             wordTimes={words}
             np={np}
             keepRevealed={appearance.lyricsKeepRevealed}
-            fillColor={appearance.lyricsFillColor}
           />
         ) : (
           <AnimatePresence mode="popLayout" initial={false}>
@@ -161,7 +160,7 @@ function FadeBox({ children, fade = true }: { children: ReactNode; fade?: boolea
       resize.disconnect();
       mutation.disconnect();
     };
-  }, []);
+  });
   return (
     <div
       ref={box}
@@ -193,7 +192,6 @@ type LyricLineProps = {
   wordTimes?: LyricWordTime[] | null;
   np: NowPlaying;
   keepRevealed?: boolean;
-  fillColor?: LyricFillColor;
 };
 
 /**
@@ -202,31 +200,25 @@ type LyricLineProps = {
  * pill. Ambient gets a longer, softer fall; the other effects keep a quick fade.
  */
 export function LyricSwap(props: LyricLineProps) {
-  const isApple = props.animation === "apple";
-  const apple = isApple || props.animation === "swipe";
-  const exit = isApple
-    ? { opacity: 0, y: -12, scale: 0.93, filter: "blur(2.2px)", transition: { duration: 0.24, ease: [0.4, 0, 0.2, 1] as const } }
+  const ambient = props.animation === "ambient";
+  const apple = props.animation === "apple";
+  const exit = ambient
+    ? { opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.3, ease: [0.4, 0, 0.2, 1] as const } }
     : apple
       ? { opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] as const } }
       : { opacity: 0, y: -2, transition: { duration: 0.1, ease: [0.4, 0, 1, 1] as const } };
   return (
-    <div data-lyric-color={props.fillColor ?? "white"} className="lyr-color-root relative flex h-full w-full items-center justify-center">
+    <div className="relative flex h-full w-full items-center justify-center">
       <AnimatePresence initial={false}>
         <motion.div
           key={`${props.index}-${props.animation}`}
           className="absolute inset-0 z-10 flex min-w-0 flex-col items-center justify-center"
-          initial={
-            isApple
-              ? { opacity: 0, y: 12, scale: 0.95, filter: "blur(1.4px)" }
-              : apple
-                ? { opacity: 0, y: 10, scale: 0.94 }
-                : { opacity: 0.92, y: 2 }
-          }
+          initial={apple ? { opacity: 0, y: 10, scale: 0.94 } : ambient ? { opacity: 0, y: 3 } : { opacity: 0.92, y: 2 }}
           animate={
-            isApple
-              ? { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transition: springs.lyrics }
-              : apple
-                ? { opacity: 1, y: 0, scale: 1, transition: springs.lyrics }
+            apple
+              ? { opacity: 1, y: 0, scale: 1, transition: springs.lyrics }
+              : ambient
+                ? { opacity: 1, y: 0, transition: { duration: 0.38, ease: [0.23, 1, 0.32, 1] as const } }
                 : { opacity: 1, y: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] as const } }
           }
           exit={exit}
@@ -258,10 +250,9 @@ function LyricLine({
   wordTimes = null,
   np,
   keepRevealed = false,
-  fillColor = "white",
 }: LyricLineProps) {
   const inline = layout === "inline";
-  const swipe = animation === "swipe";
+  const apple = animation === "apple";
   // Replace the line in one commit: no exit wait, no overlap, no 180 ms fade
   // before the new words become readable. The first word is already visible;
   // the rest of the chosen effect still animates from the exact timestamp.
@@ -308,7 +299,7 @@ function LyricLine({
               ) : (
                 current
               )
-            ) : swipe ? (
+            ) : apple ? (
               current
             ) : (
               <LyricEffect
@@ -320,7 +311,6 @@ function LyricLine({
                 wordTimes={wordTimes}
                 np={np}
                 keepRevealed={keepRevealed}
-                fillColor={fillColor}
               />
             )}
           </LyricText>
@@ -329,13 +319,7 @@ function LyricLine({
           <span
             data-fade-text
             className="block max-w-full whitespace-nowrap text-label-4"
-            style={{
-              fontSize: `${nextSize}px`,
-              fontWeight: Math.max(100, weight - 100),
-              lineHeight: `${Math.max(12, size + 1)}px`,
-              filter: animation === "apple" ? "blur(0.65px)" : undefined,
-              opacity: animation === "apple" ? 0.55 : undefined,
-            }}
+            style={{ fontSize: `${nextSize}px`, fontWeight: Math.max(100, weight - 100), lineHeight: `${Math.max(12, size + 1)}px` }}
           >
             {next}
           </span>
@@ -366,22 +350,28 @@ function LyricText({
     const el = box.current;
     if (!el) return;
     let alive = true;
+    let timer = 0;
+    setShift(0);
     const measure = () => {
       if (!alive) return;
-      // Measure the text itself, not the absolutely positioned spotlight or
-      // spark layer. scrollWidth includes those wide overlays, which used to
-      // trigger the marquee and slide the whole line left ("Say" -> "y").
       const text = el.firstElementChild as HTMLElement | null;
       const over = el.clientWidth > 8 ? Math.max(0, (text?.offsetWidth ?? el.scrollWidth) - el.clientWidth) : 0;
       setShift((prev) => (Math.abs(prev - over) > 1 ? over : prev));
     };
-    measure();
-    const ro = new ResizeObserver(measure);
+    // Wait for the pill width spring to settle before starting any horizontal marquee,
+    // so expanding/contracting lyrics stay centered without a premature left-shift twitch.
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(measure, 220);
+    };
+    schedule();
+    const ro = new ResizeObserver(schedule);
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
-    void document.fonts?.ready.then(measure);
+    void document.fonts?.ready.then(schedule);
     return () => {
       alive = false;
+      window.clearTimeout(timer);
       ro.disconnect();
     };
   }, [resetKey]);

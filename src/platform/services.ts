@@ -297,8 +297,6 @@ export const display = {
 export interface LyricWordTime {
   at: number;
   text: string;
-  /** Word end when the provider supplies one; omitted/0 falls back to the next word. */
-  end?: number;
 }
 
 export interface LyricWordLine {
@@ -327,22 +325,9 @@ export interface Lyrics {
 }
 
 /** LRCLIB + Boidu lookup through Rust (no CORS, bounded in-memory cache). */
-const DEMO_SYNCED_LRC = Array.from({ length: 80 }, (_, i) => {
-  const lines = [
-    "When you light the candle in the dark",
-    "Every quiet shadow starts to glow",
-    "Floating through the midnight like a spark",
-    "Never letting all the music go",
-  ];
-  const sec = i * 3.2;
-  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
-  const ss = (sec % 60).toFixed(2).padStart(5, "0");
-  return `[${mm}:${ss}] ${lines[i % lines.length]}`;
-}).join("\n");
-
 export function fetchLyrics(title: string, artist: string, album: string, duration: number): Promise<Lyrics> {
   if (isNative) return invoke<Lyrics>("lyrics_get", { title, artist, album, duration }).catch(() => ({ synced: null, plain: null, instrumental: false }));
-  return Promise.resolve({ synced: DEMO_SYNCED_LRC, plain: null, instrumental: false });
+  return Promise.resolve({ synced: null, plain: null, instrumental: false });
 }
 
 // ---------- Windows toast notifications ----------
@@ -560,8 +545,6 @@ export interface WifiNetwork {
   secured: boolean;
   connected: boolean;
   known: boolean;
-  auth: string;
-  enterprise: boolean;
 }
 
 export interface BluetoothPeer {
@@ -605,17 +588,15 @@ const mockBrightness: BrightnessState = { level: 70, supported: true };
 const mockNetwork: NetworkState = { connected: true, wifi: true, name: "Home", enabled: true };
 const mockBluetooth: BluetoothState = { available: true, on: false };
 const mockWifiNetworks: WifiNetwork[] = [
-  { ssid: "Home", signal: 92, secured: true, connected: true, known: true, auth: "WPA3", enterprise: false },
-  { ssid: "Studio_5G", signal: 78, secured: true, connected: false, known: false, auth: "WPA2", enterprise: false },
-  { ssid: "Cafe", signal: 61, secured: true, connected: false, known: true, auth: "WPA2", enterprise: false },
-  { ssid: "Campus-802.1X", signal: 54, secured: true, connected: false, known: false, auth: "Enterprise", enterprise: true },
-  { ssid: "Guest", signal: 38, secured: false, connected: false, known: false, auth: "Open", enterprise: false },
+  { ssid: "Home", signal: 92, secured: true, connected: true, known: true },
+  { ssid: "Cafe", signal: 61, secured: true, connected: false, known: true },
+  { ssid: "Guest", signal: 38, secured: false, connected: false, known: false },
 ];
 const mockBluetoothPeers: BluetoothPeer[] = [
   { name: "WH-1000XM5", address: 1, connected: false },
   { name: "Phone", address: 2, connected: false },
 ];
-const mockEnergy: EnergyState = { saver: false, scheme: "balanced", plugged: true, batterySaver: false, custom: true };
+const mockEnergy: EnergyState = { saver: false, scheme: "balanced", plugged: true, batterySaver: false, custom: false };
 
 export function batteryStatus(): Promise<BatteryStatus> {
   if (isNative) return invoke<BatteryStatus>("battery_status");
@@ -760,11 +741,6 @@ export const screenCapture = {
     isNative
       ? invoke<CaptureResult>("screen_capture")
       : Promise.resolve({ path: "Pictures\\Notch\\Screenshot.png", width: 1536, height: 864, copied: true }),
-  /** Windows' own region selector, saved as a PNG and left on the clipboard. */
-  takeArea: (): Promise<CaptureResult> =>
-    isNative
-      ? invoke<CaptureResult>("screen_capture_region")
-      : Promise.resolve({ path: "Pictures\\Notch\\Region.png", width: 800, height: 600, copied: true }),
 };
 
 export const systemControls = {
@@ -815,16 +791,12 @@ export const systemControls = {
     mockBluetooth.on = on;
     return Promise.resolve({ ...mockBluetooth });
   },
-  wifiNetworks: (rescan = true): Promise<WifiNetwork[]> =>
-    isNative ? invoke<WifiNetwork[]>("wifi_networks", { rescan }) : Promise.resolve(mockWifiNetworks.map((n) => ({ ...n }))),
-  wifiConnect: (ssid: string, password?: string, auth?: string): Promise<NetworkState> => {
-    if (isNative) return invoke<NetworkState>("wifi_connect", { ssid, password: password ?? null, auth: auth ?? null });
+  wifiNetworks: (): Promise<WifiNetwork[]> =>
+    isNative ? invoke<WifiNetwork[]>("wifi_networks") : Promise.resolve(mockWifiNetworks.map((n) => ({ ...n }))),
+  wifiConnect: (ssid: string): Promise<NetworkState> => {
+    if (isNative) return invoke<NetworkState>("wifi_connect", { ssid });
     const network = mockWifiNetworks.find((n) => n.ssid === ssid);
-    if (password !== undefined && password !== "winzal2026") {
-      return Promise.reject("Wrong password — could not connect");
-    }
     if (network) {
-      network.known = true;
       mockWifiNetworks.forEach((n) => (n.connected = n.ssid === ssid));
       mockNetwork.connected = true;
       mockNetwork.enabled = true;

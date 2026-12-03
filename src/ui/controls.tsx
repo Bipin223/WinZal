@@ -68,11 +68,10 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`pressable relative h-[18px] w-[30px] shrink-0 rounded-full outline-none transition-colors duration-200 focus:outline-none ${checked ? "bg-[var(--button-color,var(--color-green))]" : "bg-fill-3"}`}
+      className={`pressable relative h-[18px] w-[30px] shrink-0 rounded-full outline-none transition-colors duration-200 focus:outline-none ${checked ? "bg-green" : "bg-fill-3"}`}
     >
       <motion.span
-        className="absolute top-[2px] left-[2px] size-[14px] rounded-full shadow-sm transition-colors duration-200"
-        style={{ backgroundColor: checked ? "var(--button-knob, #ffffff)" : "#ffffff" }}
+        className="absolute top-[2px] left-[2px] size-[14px] rounded-full bg-white shadow-sm"
         initial={false}
         animate={{
           transform: checked ? "translateX(12px)" : "translateX(0px)",
@@ -124,7 +123,7 @@ export function Group({
           {title}
         </h3>
       )}
-      <div className="settings-group divide-y divide-separator overflow-hidden rounded-[12px] bg-fill-1">
+      <div className="divide-y divide-separator overflow-hidden rounded-[12px] bg-fill-1">
         {children}
       </div>
     </section>
@@ -143,11 +142,9 @@ export function TextField(props: {
   revealed?: boolean;
   autoFocus?: boolean;
 }) {
-  const [reveal, setReveal] = useState(Boolean(props.revealed));
+  const [reveal, setReveal] = useState(false);
   useEffect(() => {
-    // Only force-reveal when externally requested (e.g. Generate password);
-    // never snap a manually revealed field back to hidden when typing clears `generated`.
-    if (props.revealed) setReveal(true);
+    if (props.revealed !== undefined) setReveal(props.revealed);
   }, [props.revealed]);
   return (
     <div
@@ -171,11 +168,9 @@ export function TextField(props: {
       />
       {props.secret && props.value && (
         <button
-          type="button"
           aria-label={reveal ? t("Hide") : t("Show")}
-          onMouseDown={(e) => e.preventDefault()}
           onClick={() => setReveal((r) => !r)}
-          className="pressable text-label-3 hover:text-label-2"
+          className="text-label-3 hover:text-label-2"
         >
           {reveal ? (
             <EyeSlash size={13} weight="bold" />
@@ -373,12 +368,6 @@ export function Select<T extends string>(props: {
     const bounds = ref.current
       ?.closest("[data-notch-hit]")
       ?.getBoundingClientRect();
-    const minX = (bounds?.left ?? 0) + MENU_EDGE;
-    const maxX = Math.min(bounds?.right ?? window.innerWidth, window.innerWidth) - MENU_EDGE;
-    const available = Math.max(1, maxX - minX);
-    // Stay under the trigger but clamp so the menu never hangs off the edge.
-    const width = Math.min(trigger.width, available);
-    const left = Math.min(Math.max(trigger.left, minX), Math.max(minX, maxX - width));
     const minY = (bounds?.top ?? 0) + MENU_EDGE;
     const maxY =
       Math.min(bounds?.bottom ?? window.innerHeight, window.innerHeight) -
@@ -389,8 +378,8 @@ export function Select<T extends string>(props: {
     const up = below < wanted && above > below;
     const room = up ? above : below;
     setPos({
-      left,
-      width,
+      left: trigger.left,
+      width: trigger.width,
       up,
       maxHeight: Math.max(MENU_ROW + 8, Math.min(wanted, room)),
       ...(up
@@ -424,11 +413,7 @@ export function Select<T extends string>(props: {
     };
   }, [open]);
 
-  // Portal into the island root, not the transformed hit zone: fixed
-  // coordinates stay viewport-relative and the island's theme vars inherit.
-  const notchRoot = ref.current?.closest("[data-surface]") as HTMLElement | null;
-  const material = notchRoot?.getAttribute("data-material") ?? "solid";
-  const host = notchRoot ?? document.body;
+  const host = ref.current?.closest("[data-notch-hit]") ?? document.body;
   const current = props.options.find((o) => o.value === props.value);
   return (
     <div ref={ref} className={`relative ${props.width ?? "w-28"}`}>
@@ -451,10 +436,7 @@ export function Select<T extends string>(props: {
           {open && pos && (
             <motion.div
               ref={menu}
-              data-flyout-hit
-              className={`pointer-events-auto fixed z-[60] overflow-y-auto rounded-[10px] p-1 [scrollbar-width:none] ${
-                material === "liquid" ? "notch-menu" : "bg-elevated"
-              }`}
+              className="pointer-events-auto fixed z-[60] overflow-y-auto rounded-[10px] bg-elevated p-1 shadow-[0_10px_30px_rgb(0_0_0/0.6)] ring-1 ring-separator [scrollbar-width:none]"
               style={{
                 left: pos.left,
                 width: pos.width,

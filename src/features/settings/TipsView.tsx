@@ -8,8 +8,8 @@ import {
   MusicNotesSimple,
   Tray,
 } from "@phosphor-icons/react";
-import { Group } from "../../ui/controls";
 import { WifiOnIcon } from "../../ui/glyphs";
+import { Group } from "../../ui/controls";
 import { t } from "../../i18n";
 
 /**

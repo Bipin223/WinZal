@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CaretDown, SpeakerHigh, SpeakerLow, SpeakerNone, SpeakerSimpleSlash } from "@phosphor-icons/react";
+import { Bluetooth, CaretDown, Headphones, Monitor, SpeakerHigh, SpeakerLow, SpeakerNone, SpeakerSimpleSlash } from "@phosphor-icons/react";
 import { content, springs } from "../../design/motion";
 import { holdOpen } from "../../notch/useNotchState";
-import { mixer, systemControls, type AppVolume, type VolumeState } from "../../platform/services";
+import { audioOutputs, mixer, systemControls, type AppVolume, type AudioOutput, type VolumeState } from "../../platform/services";
+import { Select } from "../../ui/controls";
 import { t } from "../../i18n";
 
 /*
@@ -77,6 +78,15 @@ function speakerIcon(level: number, muted: boolean) {
   return level < 0.34 ? SpeakerNone : level < 0.67 ? SpeakerLow : SpeakerHigh;
 }
 
+/** One icon per endpoint type, so the output picker reads at a glance. */
+function outputIcon(kind: AudioOutput["kind"], size = 12) {
+  const className = "shrink-0 text-label-2";
+  if (kind === "bluetooth") return <Bluetooth size={size} weight="bold" className={className} />;
+  if (kind === "headphones" || kind === "headset") return <Headphones size={size} weight="fill" className={className} />;
+  if (kind === "display") return <Monitor size={size} weight="fill" className={className} />;
+  return <SpeakerHigh size={size} weight="fill" className={className} />;
+}
+
 /**
  * Volume bar in the style of the progress bar: grabbing makes it thicker and brighter.
  * Wheel ±2 % (Shift ±10 %), arrow keys ±5 %.
@@ -143,7 +153,7 @@ export function LevelBar(props: { value: number; muted: boolean; label: string; 
 }
 
 /** Icon that mutes on click; the program icon for apps, the speaker for the system. */
-export function MuteButton(props: { icon: string | null; level: number; muted: boolean; label: string; onToggle: () => void; size?: number }) {
+function MuteButton(props: { icon: string | null; level: number; muted: boolean; label: string; onToggle: () => void; size?: number }) {
   const size = props.size ?? 18;
   const Speaker = speakerIcon(props.level, props.muted);
   return (
@@ -187,15 +197,11 @@ export function MuteButton(props: { icon: string | null; level: number; muted: b
 export function MixerToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle();
-      }}
+      onClick={onToggle}
       aria-expanded={open}
       aria-label={t("Volume per app")}
       title={t("Volume per app")}
-      className={`pressable pressable-fill relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+      className={`pressable pressable-fill flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
         open ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"
       }`}
     >
@@ -212,8 +218,35 @@ type Item = { key: string; name: string; icon: string | null; playing: boolean; 
  * Full list: playing apps first, then the rest, and system volume always last.
  * When the playing app changes while the list is open, the rows slide to their new place.
  */
-export function MixerList({ data, includeSystem = true }: { data: MixerData; includeSystem?: boolean }) {
+export function MixerList({ data }: { data: MixerData }) {
   const sys = data.system;
+  const [outputs, setOutputs] = useState<AudioOutput[]>([]);
+  const [currentOutput, setCurrentOutput] = useState("");
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      void audioOutputs
+        .list()
+        .then((list) => {
+          if (!alive) return;
+          setOutputs(list);
+          setCurrentOutput((current) => current || list.find((d) => d.isDefault)?.id || list[0]?.id || "");
+        })
+        .catch(() => {});
+    load();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const chooseOutput = (id: string) => {
+    setCurrentOutput(id);
+    void audioOutputs.set(id).then(() => {
+      void audioOutputs.list().then((list) => {
+        setOutputs(list);
+        setCurrentOutput(list.find((d) => d.isDefault)?.id ?? id);
+      });
+    }).catch(() => {});
+  };
   const items: Item[] = data.apps.map((a) => ({
     key: a.id,
     name: a.name,
@@ -223,8 +256,8 @@ export function MixerList({ data, includeSystem = true }: { data: MixerData; inc
     muted: a.muted,
     set: (patch) => data.setApp(a.id, patch),
   }));
-  // System volume is always the last row unless hosted in the compact top bar.
-  if (includeSystem && sys) items.push({ key: "system", name: t("System"), icon: null, playing: false, level: sys.level, muted: sys.muted, set: data.setSystem });
+  // System volume is always the last row, below every app.
+  if (sys) items.push({ key: "system", name: t("System"), icon: null, playing: false, level: sys.level, muted: sys.muted, set: data.setSystem });
   // Stable sort: apps keep Windows' order among themselves, playing first.
   items.sort((a, b) => Number(b.playing) - Number(a.playing));
 
@@ -236,6 +269,25 @@ export function MixerList({ data, includeSystem = true }: { data: MixerData; inc
       exit={{ opacity: 0, filter: "blur(4px)", transition: content.exit }}
     >
       <div className="mx-0.5 mt-2 mb-1.5 h-px shrink-0 bg-separator" />
+      <div className="mx-0.5 mb-1.5 flex shrink-0 items-center gap-2 rounded-[8px] px-1 py-1">
+        {outputs.length > 0 && (
+          <span className="shrink-0 text-caption font-medium text-label-2">{t("Output")}</span>
+        )}
+        {outputs.length > 0 && (
+          <div className="ml-auto min-w-0 pl-2">
+            <Select
+              value={currentOutput}
+              options={outputs.map((output) => ({
+                value: output.id,
+                label: output.label,
+                icon: outputIcon(output.kind),
+              }))}
+              onChange={chooseOutput}
+              width="w-40"
+            />
+          </div>
+        )}
+      </div>
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 [scrollbar-width:none]">
         <AnimatePresence initial={false} mode="popLayout">
           {items.map((item, i) => (

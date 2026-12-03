@@ -210,9 +210,6 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             // The notch only reacts to its own zone. A hover over the detached
             // switcher gets a separate event, so it never makes the pill open.
             if last_inside != Some(inside) {
-                if inside {
-                    crate::remember_foreground(&app);
-                }
                 let _ = window.emit("notch://hover", inside);
                 last_inside = Some(inside);
             }

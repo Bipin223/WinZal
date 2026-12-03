@@ -102,7 +102,9 @@ function IslandNotification({ item }: { item: AppNotification }) {
         className={`pointer-events-auto relative flex items-center overflow-hidden rounded-full ${
           material === "liquid"
             ? "liquid-glass"
-            : "border border-separator bg-elevated shadow-[0_12px_30px_-14px_rgb(0_0_0/0.55)]"
+            : material === "glass"
+              ? "border border-separator bg-notch shadow-[0_12px_30px_-14px_rgb(0_0_0/0.55)] backdrop-blur-2xl"
+              : "border border-separator bg-elevated shadow-[0_12px_30px_-14px_rgb(0_0_0/0.55)]"
         }`}
         style={{ minHeight }}
         initial={{ width: 124, height: 24, borderRadius: 15, opacity: 0 }}

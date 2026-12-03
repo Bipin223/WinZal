@@ -5,7 +5,7 @@ import { content } from "../../design/motion";
 import { settings } from "../../settings/store";
 import { fps, useFpsPolling } from "./gaming";
 import { gamingFull, gamingMeasured } from "./gamingOverlay";
-import { levelColor } from "./levelColor";
+import { levelColor } from "./SystemView";
 import { system, useSystemShown } from "./store";
 import { LiveEdge } from "../../notch/liveEdges";
 

@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowsLeftRight, ClipboardText, Copy, File, FileAudio, FileText, FileVideo, FolderOpen, ImageSquare, Table, Trash, Tray, X, type Icon } from "@phosphor-icons/react";
+import { ArrowsOutSimple, ArrowsLeftRight, ClipboardText, Copy, File, FileAudio, FileText, FileVideo, FolderOpen, ImageSquare, Table, Trash, Tray, X, type Icon } from "@phosphor-icons/react";
 import { fade, springs } from "../../design/motion";
 import { createStore } from "../../lib/store";
 import { formatBytes } from "../../lib/format";
@@ -12,7 +12,7 @@ import { navigate } from "../../notch/nav";
 import { convertRequest } from "../convert/request";
 import { copyFiles, filePreview, filePreviewLarge, fileText, openFile, probeFiles, revealFile, type DroppedFile, type FileKind } from "../../platform/services";
 import { askAI } from "../ask/handoff";
-import { AskAIPill, CardActionCapsule, CardCapsuleButton, CardExpandButton, CopyCheck } from "../../ui/CardActions";
+import { AskAIPill, CardButton, CopyCheck } from "../../ui/CardActions";
 import { ImagePreviewPane, type LoadedImagePreview } from "../../ui/ImagePreview";
 import { t } from "../../i18n";
 
@@ -234,23 +234,27 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
         <p className="truncate text-caption font-medium text-label" title={item.name}>{item.name}</p>
         <span className="tabular text-caption text-label-3">{formatBytes(item.size, 0)}</span>
       </div>
-      <CardActionCapsule className="pointer-events-none absolute top-1.5 left-1/2 z-10 -translate-x-1/2 -translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100">
-        <CardCapsuleButton label={copied ? t("Copied") : t("Copy")} icon={Copy} copied={copied} onClick={onCopy} />
-        {item.kind !== "other" && <CardCapsuleButton label={t("Convert")} icon={ArrowsLeftRight} onClick={onConvert} />}
-        <CardCapsuleButton label={t("Show in Explorer")} icon={FolderOpen} onClick={() => revealFile(item.path)} />
-        <CardCapsuleButton label={t("Remove")} icon={X} danger onClick={onRemove} />
-      </CardActionCapsule>
+      <CardButton
+        label={copied ? t("Copied") : t("Copy")}
+        icon={Copy}
+        copied={copied}
+        className="absolute top-2 left-2 opacity-0 group-hover:opacity-100"
+        onClick={onCopy}
+      />
       {item.kind === "image" && (
-        <CardExpandButton
+        <CardButton
           label={t("Preview")}
-          className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 scale-90 opacity-0 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100"
+          icon={ArrowsOutSimple}
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100"
           onClick={onPreview}
         />
       )}
-      <AskAIPill
-        className="pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
-        onClick={() => void ask()}
-      />
+      <div className="absolute top-2 right-2 flex gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+        {item.kind !== "other" && <CardButton label={t("Convert")} icon={ArrowsLeftRight} onClick={onConvert} />}
+        <CardButton label={t("Show in Explorer")} icon={FolderOpen} onClick={() => revealFile(item.path)} />
+        <CardButton label={t("Remove")} icon={X} onClick={onRemove} />
+      </div>
+      <AskAIPill className="absolute inset-x-2 bottom-2 opacity-0 group-hover:opacity-100" onClick={() => void ask()} />
     </div>
   );
 }

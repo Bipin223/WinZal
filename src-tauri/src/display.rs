@@ -24,8 +24,8 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORI
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_OWNER,
-    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WS_EX_TOPMOST,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_OWNER,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WS_EX_TOPMOST,
 };
 
 use crate::hit_test::HitState;
@@ -62,9 +62,6 @@ pub fn notification_visible(active: bool, state: State<'_, NotifyState>, window:
         // Wake the WebView immediately even if a fullscreen app hid the notch.
         let _ = window.show();
         let _ = window.set_always_on_top(true);
-        if let Ok(hwnd) = window.hwnd() {
-            raise_topmost(hwnd);
-        }
     }
 }
 
@@ -211,11 +208,8 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 (c.hide_fullscreen, c.gaming_mode.clone(), c.gaming_apps.clone(), c.gaming_hide)
             };
             let foreground = unsafe { GetForegroundWindow() };
+            let fullscreen = foreground != own && covers_monitor(foreground, own);
             let app_id = foreground_app(foreground);
-            let fullscreen = foreground != own
-                && !is_shell_app(&app_id)
-                && !is_recording_overlay_process(&app_id)
-                && covers_monitor(foreground, own);
             let title = window_title(foreground);
             let gaming = match mode.as_str() {
                 "always" => true,
@@ -238,17 +232,6 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 );
             }
             let notify = app.state::<NotifyState>().0.load(Ordering::Relaxed);
-            // Vault dialogs and the area-capture overlay own the screen while
-            // they hold this guard. Do not hide, show or reorder the notch
-            // underneath them.
-            if app.state::<ShowGuard>().held() {
-                // Do not reorder against an overlay that may have closed while
-                // the guard was held; a stale HWND must not be used as an
-                // insert-after target.
-                overlay = None;
-                last_foreground = foreground;
-                continue;
-            }
             let hide = !notify && ((gaming && gaming_hide) || (fullscreen && hide_fullscreen && !gaming));
 
             if hide != hidden {
@@ -258,24 +241,24 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 } else {
                     let _ = window.show();
                     if overlay.is_none() {
-                        raise_topmost(own);
+                        let _ = window.set_always_on_top(true);
                     }
                     // Let the click-through state be set again after show() (the poll caches the old one).
                     app.state::<HitState>().refresh();
                 }
             }
 
-            // Windows' snipping overlay (Win+Shift+S) stays above the notch.
-            // Every other window stays below it; raise to the top of the
-            // topmost band when the overlay is gone.
-            if !hidden && (foreground != last_foreground || overlay_at.elapsed() >= Duration::from_millis(800)) {
+            // Recording overlays (Snipping Tool, Game Bar, OBS, ...) stay above
+            // the notch. Check often enough to catch the toolbar appearing, but
+            // not every 400 ms: EnumWindows walks every visible top-level window.
+            if !hidden && overlay_at.elapsed() >= Duration::from_millis(800) {
                 overlay = recording_overlay(own);
                 overlay_at = Instant::now();
                 // Explorer owns Task View, the taskbar and the desktop. Reasserting
                 // topmost here makes Task View animate underneath the notch and
                 // fight the shell; leave it alone while the shell is foreground.
                 if overlay.is_none() && !shell_foreground {
-                    raise_topmost(own);
+                    let _ = window.set_always_on_top(true);
                 }
             }
 
@@ -288,7 +271,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                     let _ = window.show();
                     let _ = unsafe { ShowWindow(own, SW_SHOW) };
                     if overlay.is_none() {
-                        raise_topmost(own);
+                        let _ = window.set_always_on_top(true);
                     }
                     app.state::<HitState>().refresh();
                 }
@@ -296,24 +279,19 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             // A notification must stay above fullscreen media, not just the
             // currently focused window. Reapply while it is visible.
             if notify && !hidden && overlay.is_none() {
-                raise_topmost(own);
+                let _ = window.set_always_on_top(true);
             }
             // New foreground window: reapply the normal topmost style. Skip the
             // shell so Task View keeps the top spot while it is open.
             if !hidden && foreground != last_foreground && overlay.is_none() && !shell_foreground {
-                raise_topmost(own);
+                let _ = window.set_always_on_top(true);
             }
-            // Topmost, but directly below the Windows snipping overlay when it
-            // exists.
+            // Topmost, but directly below the recording overlay when one exists.
             if !hidden {
                 if let Some(target) = overlay {
-                    if unsafe { IsWindow(Some(target)).as_bool() } {
-                        let _ = unsafe {
-                            SetWindowPos(own, Some(target), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
-                        };
-                    } else {
-                        overlay = None;
-                    }
+                    let _ = unsafe {
+                        SetWindowPos(own, Some(target), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+                    };
                 }
             }
             last_foreground = foreground;
@@ -372,35 +350,13 @@ fn window_title(hwnd: HWND) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
-/// Raise the notch to the top of the topmost band. `set_always_on_top` keeps
-/// the WS_EX_TOPMOST style but does not reorder an already-topmost window, so
-/// other topmost apps could still sit above it.
-fn raise_topmost(own: HWND) {
-    if !unsafe { IsWindow(Some(own)).as_bool() } {
-        return;
-    }
-    let _ = unsafe {
-        SetWindowPos(
-            own,
-            Some(HWND_TOPMOST),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    };
-}
-
-/// Topmost overlays owned by recorders and the snipping UI. The notch stays
-/// above normal windows but is inserted below these, so recording controls are
-/// never covered.
+/// Topmost overlays owned by recorders. The notch stays above normal windows
+/// but is inserted below these, so recording controls are never covered.
 fn is_recording_overlay_process(name: &str) -> bool {
     matches!(
         name,
         "snippingtool.exe"
             | "screensketch.exe"
-            | "screenclippinghost.exe"
             | "gamebar.exe"
             | "gamebarftserver.exe"
             | "xboxgamebar.exe"
@@ -416,14 +372,6 @@ fn is_recording_overlay_process(name: &str) -> bool {
     )
 }
 
-/// Snipping Tool also owns a floating recording toolbar. Only its full-screen
-/// selection surface belongs above the notch; the toolbar must not hide the
-/// island until it auto-hides.
-fn is_snipping_process(name: &str) -> bool {
-    matches!(name, "snippingtool.exe" | "screensketch.exe" | "screenclippinghost.exe")
-}
-
-
 struct OverlaySearch {
     own: HWND,
     found: Option<HWND>,
@@ -434,16 +382,13 @@ unsafe extern "system" fn find_overlay(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if hwnd == search.own || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
         return true.into();
     }
-    let app = foreground_app(hwnd);
-    if !is_recording_overlay_process(&app) {
+    if !is_recording_overlay_process(&foreground_app(hwnd)) {
         return true.into();
     }
     let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
     if style & WS_EX_TOPMOST.0 as isize == 0 {
         return true.into();
     }
-    // Keep WinZal visible and topmost, directly below both the Snipping Tool
-    // selection overlay and the Windows native recording toolbar buttons.
     // EnumWindows goes top to bottom. Keep the last match so the notch sits
     // below every topmost recorder overlay, not just the highest one.
     search.found = Some(hwnd);

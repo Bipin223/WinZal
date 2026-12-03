@@ -164,14 +164,7 @@ pub async fn mixer_list(media: State<'_, MediaState>, cache: State<'_, MixerStat
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.message())?;
-    {
-        let mut map = cache.0.lock().unwrap();
-        if map.len() + fresh.len() > 48 {
-            map.clear();
-            map.shrink_to_fit();
-        }
-        map.extend(fresh);
-    }
+    cache.0.lock().unwrap().extend(fresh);
     Ok(rows)
 }
 
