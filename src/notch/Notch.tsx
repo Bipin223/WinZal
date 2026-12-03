@@ -552,9 +552,9 @@ export function Notch() {
                 style={{ width: size.w, height: size.h, marginLeft: -size.w / 2 }}
                 // Opacity + a short slide only: scaling or blurring the whole
                 // panel re-rasterizes the visualization and reads as jank.
-                initial={{ opacity: 0, transform: "translateY(-4px)" }}
-                animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
-                exit={{ opacity: 0, transform: "translateY(-3px)", transition: content.exit }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1, transition: content.enter }}
+                exit={{ opacity: 0, transition: content.exit }}
               >
                 <Header
                   title={t(tab.label)}

@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.2",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Removed 2-pixel width snap-stepping in NotchShape so open/close bounce springs settle smoothly without position jitter"
+      },
+      {
+        "en": "Simplified open/close panel content fade to pure opacity so it never fights the notch contraction"
+      }
+    ]
+  },
+  {
     "version": "2.2.1",
     "date": "2026-12-03",
     "items": [

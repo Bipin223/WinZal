@@ -32,10 +32,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   const ear = useMotionValue(geometry.ear);
   const shadow = useMotionValue(elevated ? 1 : 0);
   const earOffset = useTransform(ear, (e) => -e + 0.5); // 0.5px overlap against hairlines
-  // Whole device pixels: the shape is centered, so an odd or fractional size puts its edges
-  // (and the cover pinned to them) on subpixels that shift every frame, which reads as jitter.
-  const wPx = useTransform(w, snap);
-  const hPx = useTransform(h, (v) => Math.round(v * (window.devicePixelRatio || 1)) / (window.devicePixelRatio || 1));
+  // Continuous subpixel motion values avoid 2px stepping jitter at the tail of bouncy springs.
 
   const first = useRef(true);
   useEffect(() => {
@@ -59,7 +56,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   }, [elevated, shadow]);
 
   return (
-    <motion.div className="relative" style={{ width: wPx, height: hPx }}>
+    <motion.div className="relative" style={{ width: w, height: h }}>
       {!floating && (
         <>
           <motion.span
@@ -131,8 +128,3 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   );
 }
 
-/** Nearest size that is an even number of device pixels, so both centered edges land on whole pixels. */
-function snap(v: number): number {
-  const dpr = window.devicePixelRatio || 1;
-  return (Math.round((v * dpr) / 2) * 2) / dpr;
-}
