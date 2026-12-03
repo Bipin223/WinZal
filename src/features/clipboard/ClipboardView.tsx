@@ -183,7 +183,7 @@ export function ClipboardView() {
               {item.pinned && (
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute top-1.5 left-1.5 z-[8] flex size-[18px] items-center justify-center rounded-full border border-[#ffd60a]/35 bg-black/55 text-[#ffd60a] backdrop-blur-md transition-opacity duration-150 group-hover:opacity-0"
+                  className="pointer-events-none absolute top-1.5 left-1.5 z-[8] flex size-[18px] items-center justify-center rounded-full border border-[#ffd60a]/35 bg-black/65 text-[#ffd60a] transition-opacity duration-150 group-hover:opacity-0"
                 >
                   <PushPin size={9} weight="fill" />
                 </span>
@@ -271,21 +271,9 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
     >
       {isImage && (
         <>
-          <img
-            src={item.thumbnail!}
-            alt=""
-            aria-hidden
-            draggable={false}
-            className="pointer-events-none absolute -inset-3 size-[calc(100%+24px)] scale-110 object-cover opacity-90 blur-md saturate-150 brightness-[0.62]"
-          />
-          <img
-            src={item.thumbnail!}
-            alt=""
-            draggable={false}
-            className="pointer-events-none absolute inset-0 z-[1] size-full object-contain p-1.5 drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
-          />
+          <img src={item.thumbnail!} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />
           {/* Subtle top/bottom gradient so icon and time stay readable on any image. */}
-          <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-black/45 via-transparent to-black/45" />
+          <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-black/50 via-transparent to-black/45" />
         </>
       )}
 

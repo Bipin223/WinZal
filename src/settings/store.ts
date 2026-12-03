@@ -27,9 +27,9 @@ export type LyricAnimation =
   | "swipe"
   | "apple"
   | "fill"
+  | "word-fill"
   | "liquid"
-  | "spark"
-  | "ambient";
+  | "spark";
 export type LyricEqualizerStyle = "bars" | "mirror" | "ticks";
 export type LyricGlowStyle = "none" | "wave" | "aurora" | "bokeh" | "leaves";
 
@@ -270,7 +270,7 @@ const defaults: Settings = {
   vaultLockAfter: 10,
   appearance: {
     accent: "auto",
-    buttonColor: "#30d158",
+    buttonColor: "default",
     material: "solid",
     liquidIntensity: 62,
     theme: "dark",
@@ -408,9 +408,9 @@ settings.set((s) => {
       // supplies the new effects.
       lyricsAnimation: (() => {
         const stored = (s.appearance as { lyricsAnimation?: string } | undefined)?.lyricsAnimation;
-        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "liquid", "spark", "ambient"];
+        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "word-fill", "liquid", "spark"];
         if (stored === "focus" || stored === "stripe" || stored === "warp" || stored === "spot" || stored === "glitch" || stored === "orbit") return "word";
-        if (stored === "sway" || stored === "float") return "ambient";
+        if (stored === "ambient" || stored === "sway" || stored === "float") return "apple";
         if (stored === "irid") return "fill";
         if (stored === "duet") return "word";
         return valid.includes(stored as LyricAnimation) ? (stored as LyricAnimation) : "word";
@@ -509,7 +509,7 @@ settings.set((s) => {
         const stored = (s.appearance as { liquidIntensity?: number } | undefined)?.liquidIntensity;
         return typeof stored === "number" ? Math.min(100, Math.max(0, Math.round(stored))) : defaults.appearance.liquidIntensity;
       })(),
-      buttonColor: typeof s.appearance?.buttonColor === "string" && /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor) ? s.appearance.buttonColor : defaults.appearance.buttonColor,
+      buttonColor: typeof s.appearance?.buttonColor === "string" && (s.appearance.buttonColor === "default" || /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor)) ? (s.appearance.buttonColor.toLowerCase() === "#30d158" ? "default" : s.appearance.buttonColor) : defaults.appearance.buttonColor,
       // Extra width is additive air now: 0 auto-fits exactly, and negative
       // values from the old fixed-width slider become 0 instead of clipping.
       islandWidth: (() => {

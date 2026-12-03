@@ -46,9 +46,14 @@ export function startTheme() {
     systemLight.set(media.matches);
     document.documentElement.dataset.theme = light ? "light" : "dark";
     document.documentElement.style.colorScheme = light ? "light" : "dark";
-    const buttonColor = appearance.buttonColor || "#30d158";
-    document.documentElement.style.setProperty("--button-color", buttonColor);
-    document.documentElement.style.setProperty("--button-knob", isLightColor(buttonColor) ? "#111113" : "#ffffff");
+    const buttonColor = appearance.buttonColor;
+    if (!buttonColor || buttonColor === "default") {
+      document.documentElement.style.removeProperty("--button-color");
+      document.documentElement.style.removeProperty("--button-knob");
+    } else {
+      document.documentElement.style.setProperty("--button-color", buttonColor);
+      document.documentElement.style.setProperty("--button-knob", isLightColor(buttonColor) ? "#111113" : "#ffffff");
+    }
   };
   apply();
   settings.subscribe(apply);

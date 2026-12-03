@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.1.1",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Added 144 Hz iGPU and CPU smoothness optimizations: cached per-word lyric states, geometry-stable Liquid Glass surface, zero nested backdrop-filter passes, and unthrottled CPU/iGPU WebView2 compositors (CPU default)"
+      },
+      {
+        "en": "Added both Continuous sweep (unbroken line-wide glow with right-edge exit) and classic Word fill sweep options in Settings → Music, and removed Ambient lyrics"
+      },
+      {
+        "en": "Restored full-bleed zoom images on Shelf and Clipboard with zero background blur, keeping the compact Top Center glass capsule and iPhone iMessage Ask AI pill"
+      },
+      {
+        "en": "Simplified the detached Timer satellite to the clean static Timer icon and bold countdown numerals, and restored the natural original button color as the default in Appearance"
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-02",
     "items": [

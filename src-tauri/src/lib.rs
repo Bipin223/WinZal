@@ -95,7 +95,7 @@ fn webview_args() -> String {
         }
         args
     } else {
-        format!("{WEBVIEW_BASE_ARGS} --enable-low-end-device-mode --disable-gpu")
+        format!("{WEBVIEW_BASE_ARGS} --disable-gpu")
     }
 }
 

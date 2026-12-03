@@ -8,7 +8,7 @@ import { artwork as artworkSwap, content, springs } from "../../design/motion";
 import { useSmoothArtwork } from "./artwork";
 import { livePosition, media, useNowPlaying, type NowPlaying } from "../../platform/media";
 import { holdOpen } from "../../notch/useNotchState";
-import { flyout, toggleFlyout } from "../../notch/flyout";
+import { closeFlyout, flyout, toggleFlyout } from "../../notch/flyout";
 import { requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
 import { LevelBar, MIXER_ROW, MixerList, MixerToggle, MuteButton, useMixer, type MixerData } from "./Mixer";
@@ -59,7 +59,7 @@ export function NowPlayingView() {
   useEffect(() => {
     if ((!mixerOpen && !credit) || !np) return requestSize("media", null);
     const base = findTab("media")!.size;
-    const extra = (mixerOpen ? rows * MIXER_ROW + 48 : 0) + creditExtra;
+    const extra = (mixerOpen ? rows * MIXER_ROW + 54 : 0) + creditExtra;
     requestSize("media", { w: base.w, h: base.h + extra });
   }, [mixerOpen, rows, !!np, creditExtra, credit]);
   useEffect(() => () => requestSize("media", null), []);
@@ -100,12 +100,14 @@ export function NowPlayingView() {
           <button
             type="button"
             data-flyout-toggle
-            onClick={() => {
+            aria-expanded={sessionsOpen}
+            onClick={(e) => {
+              e.stopPropagation();
               setMixerOpen(false);
               toggleFlyout("sessions");
             }}
             aria-label={t("Audio sessions")}
-            className="pressable flex size-6 shrink-0 items-center justify-center rounded-[7px] text-label-3 hover:text-label"
+            className="pressable relative z-10 flex size-6 shrink-0 items-center justify-center rounded-[7px] text-label-3 hover:text-label"
           >
             <motion.span
               className="flex"
@@ -142,7 +144,10 @@ export function NowPlayingView() {
               </button>
               <MixerToggle
                 open={mixerOpen}
-                onToggle={() => setMixerOpen((open) => !open)}
+                onToggle={() => {
+                  closeFlyout();
+                  setMixerOpen((open) => !open);
+                }}
               />
             </div>
           </div>
@@ -233,7 +238,7 @@ function LyricSyncRow({ np, mix }: { np: NowPlaying; mix: MixerData }) {
   const sysShown = sys ? (sys.muted ? 0 : sys.level) : 0;
   return (
     <motion.div
-      className="notch-panel mt-1.5 flex items-center gap-2 rounded-full pr-1.5"
+      className="notch-panel mt-1.5 flex shrink-0 items-center gap-2 rounded-full pr-1.5"
       style={{ height: SYNC_ROW }}
       initial={{ opacity: 0, transform: "translateY(4px)" }}
       animate={{ opacity: 1, transform: "translateY(0px)" }}

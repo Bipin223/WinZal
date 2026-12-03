@@ -225,21 +225,7 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
         className="pressable relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
       >
         {preview ? (
-          <>
-            <img
-              src={preview}
-              alt=""
-              aria-hidden
-              draggable={false}
-              className="pointer-events-none absolute -inset-3 size-[calc(100%+24px)] scale-110 object-cover opacity-90 blur-md saturate-150 brightness-[0.62]"
-            />
-            <img
-              src={preview}
-              alt=""
-              draggable={false}
-              className="relative z-[1] size-full object-contain p-1 drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
-            />
-          </>
+          <img src={preview} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
         ) : (
           <I size={30} weight="duotone" className="text-label-2" />
         )}

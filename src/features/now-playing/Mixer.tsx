@@ -187,11 +187,15 @@ export function MuteButton(props: { icon: string | null; level: number; muted: b
 export function MixerToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button
-      onClick={onToggle}
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
       aria-expanded={open}
       aria-label={t("Volume per app")}
       title={t("Volume per app")}
-      className={`pressable pressable-fill flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
+      className={`pressable pressable-fill relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
         open ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"
       }`}
     >
