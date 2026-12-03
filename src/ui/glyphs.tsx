@@ -397,3 +397,24 @@ export function FocusMoonIcon({ size = 14, className }: Props) {
     </svg>
   );
 }
+
+/** Crisp SF-style clockwise refresh icon with clean arc-to-arrowhead separation at 12-14 px. */
+export function RefreshIcon({ size = 14, className }: Props) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M20.2 12.6a8.2 8.2 0 1 1-2.2-6.2" />
+      <path d="M19.5 3.4v4.4h-4.4" />
+    </svg>
+  );
+}

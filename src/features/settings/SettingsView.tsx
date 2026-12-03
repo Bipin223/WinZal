@@ -1,7 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, Reorder } from "motion/react";
 import {
-  ArrowClockwise,
   ArrowsInLineHorizontal,
   DotsSixVertical,
   GameController,
@@ -32,7 +31,7 @@ import { holdOpen } from "../../notch/useNotchState";
 import { autostart, display, fetchFps, fpsHelperReady, requestToastAccess, secrets, systemControls, toastAccess, unlockFps, type ChangelogEntry, type MonitorInfo, type SecretName, type ToastAccess } from "../../platform/services";
 import { settings, updateAsk, updateSettings, type AskProvider, type Settings, type TypeRole, type VaultLockAfter, DEFAULT_TYPOGRAPHY } from "../../settings/store";
 import { TYPE_ROLES, typeValues } from "../appearance/typography";
-import { MediaPlayIcon } from "../../ui/glyphs";
+import { MediaPlayIcon, RefreshIcon } from "../../ui/glyphs";
 import { ChatBubbleIcon } from "../../ui/ChatBubbleIcon";
 import { DiscordLogo } from "../../ui/brands";
 import { Button, Group, Row, Segmented, Select, Slider, Switch, TextField } from "../../ui/controls";
@@ -433,7 +432,7 @@ function Ask() {
             aria-label={t("Loading models…")}
             className="pressable flex size-7 shrink-0 items-center justify-center rounded-full text-label-3 hover:text-label disabled:opacity-40"
           >
-            <ArrowClockwise size={14} weight="bold" className={loading ? "animate-spin" : ""} />
+            <RefreshIcon size={14} className={loading ? "animate-spin" : ""} />
           </button>
         </div>
       </Row>

@@ -1,11 +1,10 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowClockwise,
   CaretRight,
   MusicNoteSimple,
 } from "@phosphor-icons/react";
-import { BluetoothOnIcon, MediaPauseIcon, MediaPlayIcon, SolidLockIcon, WifiOffIcon, WifiOnIcon } from "../ui/glyphs";
+import { BluetoothOnIcon, MediaPauseIcon, MediaPlayIcon, RefreshIcon, SolidLockIcon, WifiOffIcon, WifiOnIcon } from "../ui/glyphs";
 import { springs } from "../design/motion";
 import { media, useNowPlaying, type MediaSession } from "../platform/media";
 import { systemControls } from "../platform/services";
@@ -101,7 +100,7 @@ function ScanButton({ loading, onClick }: { loading: boolean; onClick: () => voi
       aria-label={t("Scan again")}
       className="pressable flex size-6 shrink-0 items-center justify-center rounded-[7px] text-label-3 hover:text-label disabled:opacity-40"
     >
-      <ArrowClockwise size={12} weight="bold" className={loading ? "animate-spin" : undefined} />
+      <RefreshIcon size={13} className={loading ? "animate-spin" : undefined} />
     </button>
   );
 }

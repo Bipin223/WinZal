@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { motion } from "motion/react";
-import { ArrowClockwise, DotsSixVertical, MagnifyingGlass, PushPin, X } from "@phosphor-icons/react";
+import { DotsSixVertical, MagnifyingGlass, PushPin, X } from "@phosphor-icons/react";
+import { RefreshIcon } from "../../ui/glyphs";
 import { springs } from "../../design/motion";
 import { AppsIcon } from "./AppsIcon";
 import { requestNotchClose } from "../../notch/openRequest";
@@ -208,7 +209,7 @@ export function AppsView() {
             aria-label={t("Refresh apps")}
             className="pressable grid size-7 shrink-0 place-items-center rounded-full text-label-3 hover:text-label disabled:opacity-40"
           >
-            <ArrowClockwise size={12} weight="bold" className={loading ? "animate-spin" : ""} />
+            <RefreshIcon size={13} className={loading ? "animate-spin" : ""} />
           </button>
         )}
       </div>
