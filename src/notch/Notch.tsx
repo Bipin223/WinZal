@@ -610,13 +610,13 @@ export function Notch() {
               aria-hidden
               data-drag-handle
               data-edge-drag
-              className="pointer-events-auto absolute inset-y-0 left-0 z-20 w-1.5 cursor-ew-resize rounded-l-[inherit] transition-colors duration-150 hover:bg-white/10"
+              className="pointer-events-auto absolute inset-y-0 left-0 z-20 w-1.5 cursor-ew-resize"
             />
             <div
               aria-hidden
               data-drag-handle
               data-edge-drag
-              className="pointer-events-auto absolute inset-y-0 right-0 z-20 w-1.5 cursor-ew-resize rounded-r-[inherit] transition-colors duration-150 hover:bg-white/10"
+              className="pointer-events-auto absolute inset-y-0 right-0 z-20 w-1.5 cursor-ew-resize"
             />
           </>
         )}

@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.1.9",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Removed the stray vertical grey hover strip on the left and right edges of the notch"
+      },
+      {
+        "en": "Restored the exact v2.0.1 Liquid Glass panel gradient, borderless default (Glass borders toggle still available in Appearance), and exact v2.0.1 WebView2 pipeline while keeping all new features"
+      }
+    ]
+  },
+  {
     "version": "2.1.8",
     "date": "2026-12-03",
     "items": [

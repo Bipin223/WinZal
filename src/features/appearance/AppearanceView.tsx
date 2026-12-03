@@ -23,7 +23,7 @@ const DEFAULTS: Appearance = {
   buttonColor: "default",
   material: "solid",
   liquidIntensity: 62,
-  liquidBorders: true,
+  liquidBorders: false,
   theme: "dark",
   themeColor: "#141416",
   style: "dynamic",

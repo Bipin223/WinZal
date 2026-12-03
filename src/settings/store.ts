@@ -275,7 +275,7 @@ const defaults: Settings = {
     buttonColor: "default",
     material: "solid",
     liquidIntensity: 62,
-    liquidBorders: true,
+    liquidBorders: false,
     theme: "dark",
     themeColor: "#141416",
     style: "dynamic",
@@ -513,7 +513,7 @@ settings.set((s) => {
         const stored = (s.appearance as { liquidIntensity?: number } | undefined)?.liquidIntensity;
         return typeof stored === "number" ? Math.min(100, Math.max(0, Math.round(stored))) : defaults.appearance.liquidIntensity;
       })(),
-      liquidBorders: s.appearance?.liquidBorders !== false,
+      liquidBorders: s.appearance?.liquidBorders === true,
       buttonColor: typeof s.appearance?.buttonColor === "string" && (s.appearance.buttonColor === "default" || /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor)) ? (s.appearance.buttonColor.toLowerCase() === "#30d158" ? "default" : s.appearance.buttonColor) : defaults.appearance.buttonColor,
       // Extra width is additive air now: 0 auto-fits exactly, and negative
       // values from the old fixed-width slider become 0 instead of clipping.
