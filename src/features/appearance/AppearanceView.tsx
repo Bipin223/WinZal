@@ -67,7 +67,7 @@ const DEFAULTS: Appearance = {
   lyricsKeepRevealed: false,
   lyricsFillColor: "white",
   gpuAcceleration: false,
-  gpuPreference: "auto",
+  gpuPreference: "igpu",
 };
 
 export function AppearanceView({ mode = "appearance", extra }: { mode?: "appearance" | "notch"; extra?: ReactNode }) {

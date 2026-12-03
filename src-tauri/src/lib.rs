@@ -57,8 +57,8 @@ pub fn fps_helper(main_pid: u32) -> ! {
     fps::run_helper(main_pid)
 }
 
-/// WebView2 args shared by both render modes.
-const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --in-process-gpu --enable-low-end-device-mode --enable-features=NetworkServiceInProcess --disable-extensions --disable-speech-api --disable-breakpad --js-flags=--max-old-space-size=64";
+/// WebView2 args shared by both render modes (safe RAM trims without throttling GPU compositing).
+const WEBVIEW_BASE_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,SpareRendererForSitePerProcess,OptimizationHints,MediaRouter,AutofillServerCommunication,AudioServiceOutOfProcess --disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-component-update --disable-sync --no-pings --renderer-process-limit=1 --enable-features=NetworkServiceInProcess --disable-extensions --disable-speech-api --disable-breakpad --js-flags=--max-old-space-size=64";
 
 fn render_mode_path() -> Option<std::path::PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
@@ -70,16 +70,17 @@ fn gpu_preference_path() -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from(local).join("app.winzal").join("gpu-preference"))
 }
 
-/// auto | igpu | dgpu (personal build defaults to the discrete GPU).
+/// auto | igpu | dgpu (defaults to integrated GPU when GPU mode is enabled).
 fn gpu_preference() -> String {
     gpu_preference_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "dgpu".into())
+        .unwrap_or_else(|| "igpu".into())
 }
 
-/// CPU (software) is the default. GPU is opt-in through Performance; it uses
-/// the integrated GPU unless the user picks the discrete one.
+/// CPU (software) is the default for shipped builds. GPU is opt-in through
+/// Performance and skips `--enable-low-end-device-mode` / `--in-process-gpu`
+/// so iGPU/dGPU DirectComposition frames and Liquid Glass stay silky smooth.
 fn webview_args() -> String {
     let gpu = render_mode_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -94,7 +95,7 @@ fn webview_args() -> String {
         }
         args
     } else {
-        format!("{WEBVIEW_BASE_ARGS} --disable-gpu")
+        format!("{WEBVIEW_BASE_ARGS} --enable-low-end-device-mode --disable-gpu")
     }
 }
 
