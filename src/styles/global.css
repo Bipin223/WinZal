@@ -795,6 +795,14 @@ button:focus-visible {
     inset 0 1px 0 rgb(255 255 255 / 0.22),
     inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
+[data-liquid-borders="off"] .liquid-rim {
+  box-shadow: none;
+}
+[data-liquid-borders="off"][data-material="liquid"] .settings-group,
+[data-liquid-borders="off"][data-material="liquid"] .notch-panel {
+  border-color: transparent;
+  box-shadow: none;
+}
 
 
 /* Liquid buttons: subtle morph and a moving specular sheen, not a color change. */

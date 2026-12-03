@@ -12,6 +12,8 @@ interface Props {
   floating?: boolean;
   /** Clear liquid-glass body with a light rim. */
   liquid?: boolean;
+  /** Show subtle specular border rim on liquid glass. */
+  borders?: boolean;
   children?: ReactNode;
 }
 
@@ -23,7 +25,7 @@ interface Props {
  * re-render per frame. Animations are interruptible and keep their velocity
  * (important when hovering in and out quickly).
  */
-export function NotchShape({ geometry, transition, elevated, floating = false, liquid = false, children }: Props) {
+export function NotchShape({ geometry, transition, elevated, floating = false, liquid = false, borders = true, children }: Props) {
   const w = useMotionValue(geometry.w);
   const h = useMotionValue(geometry.h);
   const r = useMotionValue(geometry.r);
@@ -125,9 +127,11 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
                 "linear-gradient(135deg, rgb(255 255 255 / 0.14), transparent 32%, transparent 70%, rgb(255 255 255 / 0.05))",
               // Attached to the top edge, a light top rim reads as a stray white
               // line. Keep the full rim only on the floating island.
-              boxShadow: floating
-                ? "inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.07)"
-                : "inset 0 -1px 0 rgb(255 255 255 / 0.10), inset 1px 0 0 rgb(255 255 255 / 0.05), inset -1px 0 0 rgb(255 255 255 / 0.05)",
+              boxShadow: !borders
+                ? "none"
+                : floating
+                  ? "inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.07)"
+                  : "inset 0 -1px 0 rgb(255 255 255 / 0.10), inset 1px 0 0 rgb(255 255 255 / 0.05), inset -1px 0 0 rgb(255 255 255 / 0.05)",
             }}
           />
         )}

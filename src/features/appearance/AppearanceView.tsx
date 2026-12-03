@@ -23,6 +23,7 @@ const DEFAULTS: Appearance = {
   buttonColor: "default",
   material: "solid",
   liquidIntensity: 62,
+  liquidBorders: true,
   theme: "dark",
   themeColor: "#141416",
   style: "dynamic",
@@ -387,6 +388,13 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
             max={100}
             onChange={(liquidIntensity) => set({ liquidIntensity })}
           />
+          <div className="mt-2">
+            <ToggleRow
+              label={t("Glass borders")}
+              checked={a.liquidBorders}
+              onChange={(liquidBorders) => set({ liquidBorders })}
+            />
+          </div>
         </Section>
       )}
       <Section label={t("Accent")}>

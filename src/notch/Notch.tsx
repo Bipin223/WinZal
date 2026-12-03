@@ -476,6 +476,7 @@ export function Notch() {
       className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-opacity duration-200"
       data-surface={surfaceLight ? "light" : "dark"}
       data-material={appearance.material}
+      data-liquid-borders={appearance.liquidBorders ? "on" : "off"}
       // In the browser the notch moves inside the window; natively the whole window moves (display.rs).
       style={{
         ["--accent" as string]: appearance.accent === "auto" ? np?.accent : appearance.accent,
@@ -524,6 +525,7 @@ export function Notch() {
           elevated={status === "open"}
           floating={alertView ? true : floating}
           liquid={alertView ? false : appearance.material === "liquid"}
+          borders={appearance.liquidBorders}
         >
           <LiveSlot id={pillLive} open={status === "open"} recordingExtra={recordingExtra} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
           {!alertView && clockWeather && !idleLine && status !== "open" && <ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} />}
