@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.1",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Completely removed the tab/face switch transition animation so switching faces is instant with zero double-mounted layout jitter"
+      },
+      {
+        "en": "Removed 2-pixel height stepping on NotchShape for smoother vertical open/close motion"
+      }
+    ]
+  },
+  {
     "version": "2.2.0",
     "date": "2026-12-03",
     "items": [

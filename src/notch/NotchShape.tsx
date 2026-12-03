@@ -35,7 +35,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   // Whole device pixels: the shape is centered, so an odd or fractional size puts its edges
   // (and the cover pinned to them) on subpixels that shift every frame, which reads as jitter.
   const wPx = useTransform(w, snap);
-  const hPx = useTransform(h, snap);
+  const hPx = useTransform(h, (v) => Math.round(v * (window.devicePixelRatio || 1)) / (window.devicePixelRatio || 1));
 
   const first = useRef(true);
   useEffect(() => {

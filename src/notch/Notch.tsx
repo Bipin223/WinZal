@@ -566,17 +566,9 @@ export function Notch() {
                   }}
                 />
                 <div className="relative min-h-0 flex-1 overflow-clip">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.div
-                      key={tab.id}
-                      className="absolute inset-0"
-                      initial={{ opacity: 0, transform: "translateY(2px)" }}
-                      animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
-                      exit={{ opacity: 0, transform: "translateY(-2px)", transition: content.exit }}
-                    >
-                      <tab.View />
-                    </motion.div>
-                  </AnimatePresence>
+                  <div key={tab.id} className="absolute inset-0">
+                    <tab.View />
+                  </div>
                 </div>
                 <Dock tabs={visible} activeId={tab.id} />
               </motion.div>
