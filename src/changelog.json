@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.1.4",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Replaced the overlapped bold refresh glyph across Wi-Fi, Bluetooth, Audio Sessions, Apps, and Settings with a crisp custom SF-style Refresh icon"
+      }
+    ]
+  },
+  {
     "version": "2.1.3",
     "date": "2026-12-03",
     "items": [
