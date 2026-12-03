@@ -12,10 +12,6 @@ interface Props {
   floating?: boolean;
   /** Clear liquid-glass body with a light rim. */
   liquid?: boolean;
-  /** Soft content scrim while the glass is very clear (0..1). */
-  scrim?: number;
-  /** Use a light scrim for dark text on the light theme. */
-  scrimLight?: boolean;
   children?: ReactNode;
 }
 
@@ -27,7 +23,7 @@ interface Props {
  * re-render per frame. Animations are interruptible and keep their velocity
  * (important when hovering in and out quickly).
  */
-export function NotchShape({ geometry, transition, elevated, floating = false, liquid = false, scrim = 0, scrimLight = false, children }: Props) {
+export function NotchShape({ geometry, transition, elevated, floating = false, liquid = false, children }: Props) {
   const w = useMotionValue(geometry.w);
   const h = useMotionValue(geometry.h);
   const r = useMotionValue(geometry.r);
@@ -117,10 +113,6 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
             style={{
               width: Math.max(geometry.w, 1),
               height: Math.max(geometry.h, 1),
-              backgroundImage:
-                scrim > 0
-                  ? `linear-gradient(180deg, rgba(${scrimLight ? "255, 255, 255" : "0, 0, 0"}, ${scrim}), rgba(${scrimLight ? "255, 255, 255" : "0, 0, 0"}, ${scrim * 0.9}))`
-                  : undefined,
             }}
           />
         )}

@@ -796,22 +796,6 @@ button:focus-visible {
     inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 
-/* Dynamic adaptation at low intensity: keep labels and glyphs readable over
-   bright desktop content without making the whole glass opaque. */
-[data-material="liquid"][data-readable="true"] {
-  text-shadow:
-    0 1px 2px rgb(0 0 0 / 0.55),
-    0 0 7px rgb(0 0 0 / 0.24);
-}
-[data-material="liquid"][data-surface="light"][data-readable="true"] {
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.65);
-}
-[data-material="liquid"][data-readable="true"] svg {
-  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.45));
-}
-[data-material="liquid"][data-surface="light"][data-readable="true"] svg {
-  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.5));
-}
 
 /* Liquid buttons: subtle morph and a moving specular sheen, not a color change. */
 [data-material="liquid"] .pressable {

@@ -343,12 +343,6 @@ export function Notch() {
   const timerShift = switchSatellite ? 40 : 0;
   const surface = appearance.theme === "custom" ? appearance.themeColor : light ? LIGHT_SURFACE : DARK_SURFACE;
   const surfaceLight = isLightColor(surface);
-  // Dynamic mode also protects the text: as the glass gets clearer, a soft
-  // content scrim fades in so labels never sit directly on bright desktop.
-  const readableGuard =
-    appearance.material === "liquid"
-      ? Math.max(0, 1 - Math.min(100, appearance.liquidIntensity) / 40) * 0.28
-      : 0;
   const transition = useTransitionFor(status, displayShape, lyricTarget > 0 || callTitleExtra > 0, liveEnded);
 
   // Click outside closes (in the browser the fake desktop, in Tauri the window blur).
@@ -482,7 +476,6 @@ export function Notch() {
       className="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center transition-opacity duration-200"
       data-surface={surfaceLight ? "light" : "dark"}
       data-material={appearance.material}
-      data-readable={readableGuard > 0.01 ? "true" : "false"}
       // In the browser the notch moves inside the window; natively the whole window moves (display.rs).
       style={{
         ["--accent" as string]: appearance.accent === "auto" ? np?.accent : appearance.accent,
@@ -531,8 +524,6 @@ export function Notch() {
           elevated={status === "open"}
           floating={alertView ? true : floating}
           liquid={alertView ? false : appearance.material === "liquid"}
-          scrim={alertView ? 0 : readableGuard}
-          scrimLight={surfaceLight}
         >
           <LiveSlot id={pillLive} open={status === "open"} recordingExtra={recordingExtra} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
           {!alertView && clockWeather && !idleLine && status !== "open" && <ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} />}
