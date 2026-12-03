@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.1.7",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Fixed the Power tile and Power mode popover so single-click cycling and mode selection work reliably without click suppression or re-render races"
+      }
+    ]
+  },
+  {
     "version": "2.1.6",
     "date": "2026-12-03",
     "items": [

@@ -72,8 +72,8 @@ function ToggleTile(props: {
   const Off = props.offIcon;
   const size = props.iconSize ?? 17;
   const swap = props.straight ? 0 : props.active ? -30 : 30;
-  const [holding, setHolding] = useState(false);
   const holdTimer = useRef<number | undefined>(undefined);
+  const holdActive = useRef(false);
   const holdFired = useRef(false);
   const holdOrigin = useRef({ x: 0, y: 0 });
 
@@ -86,19 +86,19 @@ function ToggleTile(props: {
 
   const stopHold = () => {
     window.clearTimeout(holdTimer.current);
-    setHolding(false);
+    holdActive.current = false;
   };
 
   const startHold = (e: React.PointerEvent) => {
     if (!props.onHold || e.button !== 0) return;
     stopHold();
     holdFired.current = false;
+    holdActive.current = true;
     holdOrigin.current = { x: e.screenX, y: e.screenY };
-    setHolding(true);
     const holdMs = Math.max(1, props.holdMs ?? 420);
     holdTimer.current = window.setTimeout(() => {
       holdFired.current = true;
-      setHolding(false);
+      holdActive.current = false;
       props.onHold?.();
       // Keep the guard until the pointer is actually released. A fixed timer
       // expired while the button was still held, so a long press released later
@@ -116,7 +116,7 @@ function ToggleTile(props: {
   };
 
   const moveHold = (e: React.PointerEvent) => {
-    if (!props.onHold || !holding) return;
+    if (!props.onHold || !holdActive.current) return;
     if (Math.hypot(e.screenX - holdOrigin.current.x, e.screenY - holdOrigin.current.y) > 8) stopHold();
   };
 
@@ -125,8 +125,7 @@ function ToggleTile(props: {
       onContextMenu={props.onContextMenu}
       onWheel={props.onWheel}
       title={props.title ?? props.label}
-      whileTap={{ scale: 0.975 }}
-      animate={{ scale: holding ? 0.968 : 1 }}
+      whileTap={{ scale: 0.972 }}
       style={{
         backgroundColor: props.active ? "var(--color-tile-active)" : "var(--color-fill-1)",
         backfaceVisibility: "hidden",
@@ -362,7 +361,7 @@ function PowerTile() {
     busyRef.current = true;
     settle.current = Date.now() + 20_000;
     setBusy(true);
-    setEnergy((e) => (e ? { ...e, saver: target === "saver", scheme: target } : e));
+    setEnergy((e) => (e ? { ...e, saver: target === "saver", scheme: target } : { plugged: true, batterySaver: false, custom: false, saver: target === "saver", scheme: target }));
     let finished = false;
     // The Lenovo helper can hang (stale helper / hidden UAC). Never leave the
     // tile on "…" forever: clear it and let the user retry.
@@ -399,8 +398,10 @@ function PowerTile() {
   return (
     <div
       className="relative min-w-0"
-      onPointerDownCapture={() => {
-        if (menuOpen) suppressClick.current = Date.now() + 450;
+      onPointerDownCapture={(e) => {
+        if (menuOpen && !(e.target instanceof Element && e.target.closest("[data-power-menu]"))) {
+          suppressClick.current = Date.now() + 450;
+        }
       }}
     >
       <ToggleTile

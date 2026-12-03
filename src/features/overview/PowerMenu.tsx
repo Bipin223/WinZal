@@ -32,23 +32,25 @@ export function PowerMenu({
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const onDown = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) onClose();
+      if (!box.current?.contains(event.target as Node)) closeRef.current();
     };
-    // Do not let the opening pointerdown immediately close the strip.
     const id = window.setTimeout(() => window.addEventListener("pointerdown", onDown), 0);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener("pointerdown", onDown);
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <motion.div
       ref={box}
-      className="absolute right-0 bottom-[calc(100%+8px)] z-50 flex items-center gap-0.5 overflow-hidden rounded-full border border-white/15 bg-white/[0.07] p-1.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_18px_40px_-16px_rgb(0_0_0/0.85),0_4px_12px_rgb(0_0_0/0.3)] backdrop-blur-2xl backdrop-saturate-150"
+      data-power-menu
+      className="wz-glass-ctrl absolute right-0 bottom-[calc(100%+8px)] z-50 flex items-center gap-0.5 overflow-hidden rounded-full p-1.5"
       initial={{ opacity: 0, y: 5, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1, transition: springs.open }}
       exit={{ opacity: 0, y: 4, scale: 0.98, transition: springs.close }}
@@ -64,12 +66,6 @@ export function PowerMenu({
             type="button"
             disabled={busy}
             onPointerDown={(event) => event.stopPropagation()}
-            onPointerUp={(event) => {
-              if (event.button !== 0) return;
-              event.stopPropagation();
-              onPick(option.mode);
-              onClose();
-            }}
             onClick={(event) => {
               event.stopPropagation();
               onPick(option.mode);
