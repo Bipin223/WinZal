@@ -26,6 +26,9 @@
       },
       {
         "en": "Added a customizable Button color picker in Settings → Appearance for switches, selection dots, and completed checkboxes"
+      },
+      {
+        "en": "Simplified Appearance surfaces to Solid and Liquid glass with Clear, Glass, and Dark glass presets, removing background luminance polling and extra helper clutter"
       }
     ]
   },

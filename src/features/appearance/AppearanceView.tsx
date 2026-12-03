@@ -22,8 +22,7 @@ const DEFAULTS: Appearance = {
   accent: "auto",
   buttonColor: "#30d158",
   material: "solid",
-  liquidIntensity: 56,
-  liquidDynamic: true,
+  liquidIntensity: 62,
   theme: "dark",
   themeColor: "#141416",
   style: "dynamic",
@@ -338,8 +337,6 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
           value={a.material}
           options={[
             ["solid", t("Solid")],
-            ["dark", t("Dark glass")],
-            ["glass", t("Glass")],
             ["liquid", t("Liquid glass")],
           ]}
           onChange={(material) => set({ material: material as Appearance["material"] })}
@@ -353,35 +350,43 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
             }
           />
         </div>
-        <div className="text-caption text-label-3">
-          {t("Fades the notch while a game is in the foreground.")}
-        </div>
       </Section>
       {a.material === "liquid" && (
         <Section label={t("Liquid glass")}>
+          <div className="mb-2 flex gap-1.5">
+            {(
+              [
+                [30, t("Clear")],
+                [62, t("Glass")],
+                [82, t("Dark glass")],
+              ] as const
+            ).map(([preset, label]) => {
+              const active = a.liquidIntensity === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => set({ liquidIntensity: preset })}
+                  className={`pressable flex-1 rounded-[8px] py-1 text-caption font-medium transition-colors ${
+                    active ? "bg-label text-on-label shadow-[0_1px_2px_rgb(0_0_0/0.25)]" : "bg-fill-2 text-label-3 hover:text-label-2"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="text-caption font-medium text-label-2">{t("Glass intensity")}</span>
+            <span className="text-caption font-medium text-label-2">{t("Intensity")}</span>
             <span className="tabular text-caption text-label-3">{a.liquidIntensity}%</span>
           </div>
           <Slider
-            label={t("Glass intensity")}
+            label={t("Intensity")}
             value={a.liquidIntensity}
             min={0}
             max={100}
             onChange={(liquidIntensity) => set({ liquidIntensity })}
           />
-          <div className="mt-1">
-            <ToggleRow
-              label={t("Dynamic adaptation")}
-              checked={a.liquidDynamic}
-              onChange={(liquidDynamic) => set({ liquidDynamic })}
-            />
-          </div>
-          <div className="text-caption text-label-3">
-            {a.liquidDynamic
-              ? t("Adapts the glass and adds contrast when needed.")
-              : t("Manual opacity. 0% is fully clear, 100% fully solid.")}
-          </div>
         </Section>
       )}
       <Section label={t("Accent")}>

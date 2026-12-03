@@ -101,11 +101,9 @@ export interface Settings {
     accent: string;
     /** Color for toggle switches and active control indicators (defaults to iOS green). */
     buttonColor: string;
-    material: "solid" | "dark" | "glass" | "liquid";
-    /** Liquid glass body opacity, 0-100. Dynamic mode shifts it a little. */
+    material: "solid" | "liquid";
+    /** Liquid glass body opacity, 0-100 (presets: Clear 30, Glass 62, Dark glass 82). */
     liquidIntensity: number;
-    /** Adapt the liquid glass to the brightness behind the notch. */
-    liquidDynamic: boolean;
     /** Dark, light, follow Windows, or a custom island color with matching text. */
     theme: "dark" | "light" | "system" | "custom";
     /** Surface color for the custom theme. Text switches automatically. */
@@ -274,8 +272,7 @@ const defaults: Settings = {
     accent: "auto",
     buttonColor: "#30d158",
     material: "solid",
-    liquidIntensity: 56,
-    liquidDynamic: true,
+    liquidIntensity: 62,
     theme: "dark",
     themeColor: "#141416",
     style: "dynamic",
@@ -504,6 +501,14 @@ settings.set((s) => {
       })(),
       // The experimental RGB accent was removed; fall back to auto.
       accent: s.appearance?.accent === "rgb" ? defaults.appearance.accent : s.appearance?.accent ?? defaults.appearance.accent,
+      material: s.appearance?.material === "solid" ? "solid" : s.appearance?.material ? "liquid" : defaults.appearance.material,
+      liquidIntensity: (() => {
+        const rawMat = (s.appearance as { material?: string } | undefined)?.material;
+        if (rawMat === "glass") return 62;
+        if (rawMat === "dark") return 82;
+        const stored = (s.appearance as { liquidIntensity?: number } | undefined)?.liquidIntensity;
+        return typeof stored === "number" ? Math.min(100, Math.max(0, Math.round(stored))) : defaults.appearance.liquidIntensity;
+      })(),
       buttonColor: typeof s.appearance?.buttonColor === "string" && /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor) ? s.appearance.buttonColor : defaults.appearance.buttonColor,
       // Extra width is additive air now: 0 auto-fits exactly, and negative
       // values from the old fixed-width slider become 0 instead of clipping.

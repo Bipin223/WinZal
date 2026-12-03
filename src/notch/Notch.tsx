@@ -5,7 +5,7 @@ import { FocusMoonIcon } from "../ui/glyphs";
 import { content, springs } from "../design/motion";
 import { useNowPlaying } from "../platform/media";
 import { uiFontFamily } from "../ui/font";
-import { isNative, keyboardFocus, onNativeBlur, onNativeHover, onShortcut, onSilentExit, onTrayOpen, screenLuminance, setHitRect, setMemoryLow, setNotchHeight, setSilent } from "../platform/native";
+import { isNative, keyboardFocus, onNativeBlur, onNativeHover, onShortcut, onSilentExit, onTrayOpen, setHitRect, setMemoryLow, setNotchHeight, setSilent } from "../platform/native";
 import { PrivacyDots } from "../features/privacy/PrivacyDots";
 import { FOCUS_CLICKS, focusMode, setFocusMode } from "./focus";
 import { silentMode, setSilentMode } from "./silent";
@@ -86,37 +86,10 @@ export function Notch() {
   const [callTitleWidth, setCallTitleWidth] = useState(0);
   const clockRow = useRef<HTMLDivElement>(null);
   const { tools: toolSettings, display: displaySettings, appearance, gaming } = settings.use();
-  const [backdropLum, setBackdropLum] = useState(0.5);
-  const liquidDynamic = appearance.material === "liquid" && appearance.liquidDynamic;
-  useEffect(() => {
-    if (!liquidDynamic) {
-      setBackdropLum(0.5);
-      return;
-    }
-    let alive = true;
-    const read = () =>
-      void screenLuminance().then((value) => {
-        if (alive) setBackdropLum(Math.min(1, Math.max(0, value)));
-      });
-    read();
-    const id = window.setInterval(read, 3000);
-    return () => {
-      alive = false;
-      window.clearInterval(id);
-    };
-  }, [liquidDynamic]);
-  // Silent mode is the only ghost; game transparency reuses the Glass alpha (0.62).
+  // Silent mode is the only ghost; game transparency caps alpha at 0.62.
   const ghostOpacity = silent && status !== "open" ? (appearance.ghostSolid ? 1 : 0.28) : 1;
-  const liquidLevel = Math.min(100, Math.max(0, appearance.liquidIntensity)) / 100;
-  // Dynamic mode adds its brightness shift and readability layer. Manual mode
-  // is pure opacity: 0% is fully clear, 100% is fully solid.
-  const liquidBase = appearance.liquidDynamic
-    ? 0.04 + 0.76 * Math.pow(liquidLevel, 0.72)
-    : liquidLevel;
-  const liquidAlpha = appearance.liquidDynamic
-    ? Math.min(0.86, Math.max(0.03, liquidBase + (backdropLum - 0.5) * 0.22))
-    : liquidBase;
-  const materialAlpha = appearance.material === "liquid" ? liquidAlpha : appearance.material === "glass" ? 0.62 : appearance.material === "dark" ? 0.82 : 1;
+  const liquidAlpha = Math.min(100, Math.max(0, appearance.liquidIntensity)) / 100;
+  const materialAlpha = appearance.material === "liquid" ? liquidAlpha : 1;
   // Gaming transparency used to pin Glass at 0.62. Liquid keeps its own
   // intensity (still capped at 0.62) so the game pill and satellites match.
   const notchAlpha = gaming.transparent && gamingLive
@@ -373,8 +346,8 @@ export function Notch() {
   // Dynamic mode also protects the text: as the glass gets clearer, a soft
   // content scrim fades in so labels never sit directly on bright desktop.
   const readableGuard =
-    appearance.material === "liquid" && appearance.liquidDynamic
-      ? Math.max(0, 1 - Math.min(100, appearance.liquidIntensity) / 45) * 0.3
+    appearance.material === "liquid"
+      ? Math.max(0, 1 - Math.min(100, appearance.liquidIntensity) / 40) * 0.28
       : 0;
   const transition = useTransitionFor(status, displayShape, lyricTarget > 0 || callTitleExtra > 0, liveEnded);
 

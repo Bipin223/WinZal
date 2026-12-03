@@ -453,7 +453,7 @@ export function Select<T extends string>(props: {
               ref={menu}
               data-flyout-hit
               className={`pointer-events-auto fixed z-[60] overflow-y-auto rounded-[10px] p-1 [scrollbar-width:none] ${
-                material === "liquid" || material === "glass" ? "notch-menu" : "bg-elevated"
+                material === "liquid" ? "notch-menu" : "bg-elevated"
               }`}
               style={{
                 left: pos.left,
