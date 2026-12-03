@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2026-12-03",
+    "items": [
+      {
+        "en": "Completely removed dynamic adaptation scrims, text shadows, and SVG drop-shadows from Clear Liquid Glass so low-intensity glass stays pure and clean"
+      }
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-03",
     "items": [
