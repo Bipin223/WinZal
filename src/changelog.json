@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.7",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Drove open panel and closed clock fades from the shape spring and unthrottled iGPU WebView2 flags for jitter-free open/close"
+      },
+      {
+        "en": "Restored fixed Screen Recording tab (with area screenshot & bold icons) and fast batched-icon Apps tool loading"
+      }
+    ]
+  },
+  {
     "version": "2.2.6",
     "date": "2026-12-06",
     "items": [

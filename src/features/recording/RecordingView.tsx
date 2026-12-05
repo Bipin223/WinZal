@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { VideoCamera } from "@phosphor-icons/react";
-import { MediaPauseIcon, MediaPlayIcon, RecCameraIcon, RecCheckIcon, RecMicIcon } from "../../ui/glyphs";
-import { obs, screenCapture, type ObsStatus } from "../../platform/services";
+import { MediaPauseIcon, MediaPlayIcon, RecAreaIcon, RecCameraIcon, RecCheckIcon, RecFolderIcon, RecMicIcon } from "../../ui/glyphs";
+import { videoDir } from "@tauri-apps/api/path";
+import { obs, openFile, screenCapture, type ObsStatus } from "../../platform/services";
 import { navigate } from "../../notch/nav";
 import { t } from "../../i18n";
 
@@ -163,21 +163,28 @@ export function RecordingView() {
       setNote(message);
     });
   const openObs = () => run(() => obs.show());
+  const openRecordings = () => {
+    void videoDir()
+      .then((dir) => openFile(dir))
+      .catch((e) => setError(String(e)));
+  };
 
-  const captureScreen = async () => {
+  const captureScreen = async (area = false) => {
     if (capturing) return;
     setCapturing(true);
     setError(null);
-    setNote(t("Capturing screen..."));
+    setNote(area ? t("Select an area on screen...") : t("Capturing screen..."));
     try {
-      const shot = await screenCapture.take();
+      const shot = area ? await screenCapture.takeArea() : await screenCapture.take();
       setNote(
         shot.copied
-          ? t("Screenshot saved to Pictures\\Notch and copied")
-          : t("Screenshot saved to Pictures\\Notch"),
+          ? t("Screenshot saved to Pictures\\Screenshots and copied")
+          : t("Screenshot saved to Pictures\\Screenshots"),
       );
     } catch (e) {
-      setError(String(e));
+      const message = String(e);
+      if (/cancel/i.test(message)) setNote(t("Screen capture cancelled"));
+      else setError(message);
     } finally {
       setCapturing(false);
       window.setTimeout(() => setNote(null), 4000);
@@ -215,12 +222,12 @@ export function RecordingView() {
           </div>
           <button
             type="button"
-            aria-label={t("Open OBS")}
-            title={t("Open OBS")}
-            onClick={openObs}
+            aria-label={t("Open recordings folder")}
+            title={t("Open recordings folder")}
+            onClick={() => void openRecordings()}
             className="pressable flex size-6 shrink-0 items-center justify-center rounded-full bg-fill-1 text-label-2"
           >
-            <VideoCamera size={13} weight="bold" />
+            <RecFolderIcon size={13} />
           </button>
         </div>
 
@@ -301,15 +308,28 @@ export function RecordingView() {
         <div className="mt-0.5 flex items-center justify-center gap-3">
           <button
             type="button"
-            aria-label={t("Capture screen")}
-            title={t("Capture screen")}
+            aria-label={t("Capture full screen")}
+            title={t("Capture full screen")}
             disabled={capturing}
-            onClick={() => void captureScreen()}
+            onClick={() => void captureScreen(false)}
             className={`pressable flex size-7 items-center justify-center rounded-full bg-fill-1 text-label-2 disabled:opacity-35 ${
               capturing ? "animate-pulse" : ""
             }`}
           >
             <RecCameraIcon size={14} />
+          </button>
+
+          <button
+            type="button"
+            aria-label={t("Capture area")}
+            title={t("Capture area")}
+            disabled={capturing}
+            onClick={() => void captureScreen(true)}
+            className={`pressable flex size-7 items-center justify-center rounded-full bg-fill-1 text-label-2 disabled:opacity-35 ${
+              capturing ? "animate-pulse" : ""
+            }`}
+          >
+            <RecAreaIcon size={14} />
           </button>
 
           <button
@@ -363,7 +383,7 @@ export function RecordingView() {
         </div>
 
         {(note || error) && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-12 rounded-xl bg-black/75 px-3 py-1.5 text-center text-[10px] font-medium text-white/90 shadow-lg">
+          <div className="notch-panel pointer-events-none absolute inset-x-3 bottom-12 rounded-xl px-3 py-1.5 text-center text-[10px] font-medium text-label shadow-lg">
             {error ?? note}
           </div>
         )}

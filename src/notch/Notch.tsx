@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AnimatePresence, animate, motion, useMotionValue, type Transition } from "motion/react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { AnimatePresence, animate, motion, useMotionValue, useTransform, type Transition } from "motion/react";
 import { Drop, GearSix, Ghost, Lightning, PushPin } from "@phosphor-icons/react";
 import { FocusMoonIcon } from "../ui/glyphs";
 import { content, springs } from "../design/motion";
@@ -26,7 +26,7 @@ import { notifications } from "../notifications/store";
 import { DOCK_HEIGHT, HEADER_HEIGHT, geometry, openGeometry, type NotchGeometry } from "./geometry";
 import { HeaderButton, headerSlot } from "./header";
 import { ClockMeta, CompactClock } from "./ClockFace";
-import { LiveRightInset } from "./liveEdges";
+import { LiveRightInset, ShapeHeight } from "./liveEdges";
 import { RECORDING_EXTRA, RECORDING_INSET, RecordingBadge, useRecording } from "./recording";
 import { sizeOverride } from "./size";
 import { lyricsTextWidth } from "../features/now-playing/lyricsWidth";
@@ -548,7 +548,7 @@ export function Notch() {
           <LiveRightInset.Provider value={rightInset}>
             <LiveSlot id={status === "open" ? null : pillLive} recording={showRecording} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
           </LiveRightInset.Provider>
-          {!alertView && clockWeather && !idleLine && status !== "open" && <ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} />}
+          {!alertView && clockWeather && !idleLine && status !== "open" && <SpringClosedGate closedH={displayShape.h}><ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} /></SpringClosedGate>}
           <AnimatePresence>
             {chargingView && <ChargingPulse key="charging" percent={charge.percent} />}
             {lowView && <ChargingPulse key="low" percent={low.percent} tone="low" />}
@@ -566,16 +566,7 @@ export function Notch() {
 
           <AnimatePresence>
             {status === "open" && (
-              <motion.div
-                key="open"
-                className="absolute top-0 left-1/2 flex flex-col"
-                style={{ width: size.w, height: size.h, marginLeft: -size.w / 2 }}
-                // Opacity + a short slide only: scaling or blurring the whole
-                // panel re-rasterizes the visualization and reads as jank.
-                initial={{ opacity: 0, transform: "translateY(-4px)" }}
-                animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
-                exit={{ opacity: 0, transform: "translateY(-3px)", transition: content.exit }}
-              >
+              <SpringOpenPanel key="open" width={size.w} height={size.h} closedH={geometry.closed.h}>
                 <Header
                   title={t(tab.label)}
                   onDragStart={drag.onPointerDown}
@@ -599,7 +590,7 @@ export function Notch() {
                   </AnimatePresence>
                 </div>
                 <Dock tabs={visible} activeId={tab.id} />
-              </motion.div>
+              </SpringOpenPanel>
             )}
           </AnimatePresence>
         </NotchShape>
@@ -1197,4 +1188,36 @@ function isInteractive(el: EventTarget | null): boolean {
 
 function isTextField(el: EventTarget | null): boolean {
   return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+}
+
+
+/**
+ * Drives the open panel's opacity directly from the shape's animated height so
+ * clipped fragments never show through the narrow expanding pill, and the panel
+ * fades smoothly with contraction instead of vanishing prematurely.
+ */
+function SpringOpenPanel({ width, height, closedH, children }: { width: number; height: number; closedH: number; children: ReactNode }) {
+  const h = useContext(ShapeHeight);
+  const start = closedH + (height - closedH) * 0.54;
+  const end = closedH + (height - closedH) * 0.9;
+  const opacity = useTransform(h, [start, end], [0, 1]);
+  return (
+    <motion.div
+      className="absolute top-0 left-1/2 flex flex-col"
+      style={{ width, height, marginLeft: -width / 2, opacity }}
+      exit={{ opacity: 0, transition: { duration: 0.14, ease: [0.23, 1, 0.32, 1] } }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/**
+ * Keeps the closed pill clock hidden while the large black panel is still
+ * shrinking, fading it in only during the final 38 px of contraction.
+ */
+function SpringClosedGate({ closedH, children }: { closedH: number; children: ReactNode }) {
+  const h = useContext(ShapeHeight);
+  const opacity = useTransform(h, [closedH + 4, closedH + 42], [1, 0]);
+  return <motion.div className="contents" style={{ opacity }}>{children}</motion.div>;
 }

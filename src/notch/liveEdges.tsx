@@ -4,6 +4,9 @@ import { motion, motionValue, useTransform, type MotionValue } from "motion/reac
 /** The shape's spring-animated width, unrounded (NotchShape). */
 export const ShapeWidth = createContext<MotionValue<number>>(motionValue(0));
 
+/** The shape's spring-animated height, unrounded (NotchShape). */
+export const ShapeHeight = createContext<MotionValue<number>>(motionValue(0));
+
 /** How far each edge of the shape currently sits outside the live box (px, LiveSlot). */
 export const LiveSpread = createContext<MotionValue<number>>(motionValue(0));
 

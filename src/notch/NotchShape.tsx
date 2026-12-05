@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { animate, motion, useMotionValue, useTransform, type Transition } from "motion/react";
 import type { NotchGeometry } from "./geometry";
-import { ShapeWidth } from "./liveEdges";
+import { ShapeHeight, ShapeWidth } from "./liveEdges";
 
 interface Props {
   geometry: NotchGeometry;
@@ -126,7 +126,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
             }}
           />
         )}
-        <ShapeWidth.Provider value={w}>{children}</ShapeWidth.Provider>
+        <ShapeWidth.Provider value={w}><ShapeHeight.Provider value={h}>{children}</ShapeHeight.Provider></ShapeWidth.Provider>
       </motion.div>
     </motion.div>
   );
