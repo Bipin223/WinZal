@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Bluetooth, Check, Headphones, Monitor, SpeakerHigh } from "@phosphor-icons/react";
+import { Check, Headphones, Monitor, SpeakerHigh } from "@phosphor-icons/react";
+import { BluetoothOnIcon } from "../../ui/glyphs";
 import { audioOutputs, type AudioOutput } from "../../platform/services";
 import { createStore } from "../../lib/store";
 import { closeFlyout } from "../../notch/flyout";
@@ -41,7 +42,7 @@ export async function chooseOutput(id: string) {
 }
 
 function outputIcon(kind: AudioOutput["kind"], size = 14) {
-  if (kind === "bluetooth") return <Bluetooth size={size} weight="fill" />;
+  if (kind === "bluetooth") return <BluetoothOnIcon size={size} />;
   if (kind === "headphones" || kind === "headset") return <Headphones size={size} weight="fill" />;
   if (kind === "display") return <Monitor size={size} weight="fill" />;
   return <SpeakerHigh size={size} weight="fill" />;

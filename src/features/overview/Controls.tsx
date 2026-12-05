@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { Fragment, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   MoonStars,
@@ -826,48 +826,60 @@ export function PowerActions() {
   };
 
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
-      {POWER_ACTIONS.map(({ id, label, icon: Icon }) => {
-        const armed = confirm === id;
-        return (
-          <motion.button
-            key={id}
-            type="button"
-            onClick={() => run(id)}
-            whileTap={{ scale: 0.9 }}
-            transition={springs.peek}
-            className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-              armed ? "text-red" : "text-label-2 hover:text-label"
-            }`}
-            title={armed ? t("Sure?") : t(label)}
-            aria-label={t(label)}
-          >
-            <Icon size={13} />
-            {armed && (
-              <motion.span
-                className="absolute inset-x-0.5 bottom-0 h-0.5 origin-left rounded-full bg-red"
-                initial={{ scaleX: 1 }}
-                animate={{ scaleX: 0 }}
-                transition={{ duration: 3, ease: "linear" }}
-              />
-            )}
-          </motion.button>
-        );
-      })}
+    <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex items-center rounded-full border border-white/10 bg-fill-2 p-0.5 shadow-[0_5px_14px_rgba(0,0,0,0.24)] backdrop-blur-md">
+        {POWER_ACTIONS.map(({ id, label, icon: Icon }, index) => {
+          const armed = confirm === id;
+          return (
+            <Fragment key={id}>
+              {index > 0 && <span aria-hidden className="mx-0.5 h-3 w-px shrink-0 bg-separator" />}
+              <motion.button
+                type="button"
+                onClick={() => run(id)}
+                whileTap={{ scale: 0.9 }}
+                transition={springs.peek}
+                className={`relative flex size-6 items-center justify-center rounded-full transition-colors duration-150 ${
+                  armed ? "text-red" : "text-label-2"
+                }`}
+                title={armed ? t("Sure?") : t(label)}
+                aria-label={t(label)}
+              >
+                <Icon size={13} />
+                {armed && (
+                  <motion.span
+                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-red/45"
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={springs.peek}
+                  />
+                )}
+                {armed && (
+                  <motion.span
+                    className="absolute inset-x-1 bottom-0 h-0.5 origin-left rounded-full bg-red"
+                    initial={{ scaleX: 1 }}
+                    animate={{ scaleX: 0 }}
+                    transition={{ duration: 3, ease: "linear" }}
+                  />
+                )}
+              </motion.button>
+            </Fragment>
+          );
+        })}
+      </div>
       <motion.button
         type="button"
         onClick={toggleSounds}
         whileTap={{ scale: 0.9 }}
         transition={springs.peek}
-        className={`relative ml-0.5 flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-          sounds === false ? "text-red" : "text-label-2 hover:text-label"
+        className={`relative flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
+          sounds === false ? "bg-fill-3 text-label" : "text-label-2"
         }`}
         title={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-pressed={sounds === false}
       >
         <SfBellIcon size={13.5} muted={sounds === false} />
-        {sounds === false && <span className="pointer-events-none absolute right-0.5 bottom-0.5 size-[4px] rounded-full bg-red shadow-[0_0_5px_rgba(255,69,58,0.7)]" />}
+        {sounds === false && <span className="pointer-events-none absolute right-1.5 bottom-1.5 size-[4px] rounded-full bg-red shadow-[0_0_5px_rgba(255,69,58,0.7)]" />}
       </motion.button>
     </div>
   );

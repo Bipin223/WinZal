@@ -37,8 +37,10 @@ export function MusicSettings() {
   ];
   const animations: { value: Settings["appearance"]["lyricsAnimation"]; label: string }[] = [
     { value: "word", label: t("Word by Word") },
+    { value: "swipe", label: t("Swipe up") },
     { value: "apple", label: t("Apple Music") },
     { value: "fill", label: "Word fill sweep" },
+    { value: "continuous-fill", label: "Continuous sweep" },
     { value: "glitch", label: "Glitch scramble" },
     { value: "liquid", label: "Liquid fill" },
     { value: "spot", label: "Spotlight" },
@@ -268,6 +270,7 @@ export function MusicSettings() {
                         <LyricAnimationPreview
                           animation={animation.value}
                           keepRevealed={a.lyricsKeepRevealed}
+                          fillColor={a.lyricsFillColor}
                         />
                       ) : (
                         <div className="flex h-full items-center justify-center px-1">

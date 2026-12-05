@@ -1,4 +1,4 @@
-import type { Settings } from "../../settings/store";
+import type { LyricFillColor, Settings } from "../../settings/store";
 import { LyricEffect } from "./LyricEffect";
 
 type Animation = Settings["appearance"]["lyricsAnimation"];
@@ -11,9 +11,11 @@ type Animation = Settings["appearance"]["lyricsAnimation"];
 export function LyricAnimationPreview({
   animation,
   keepRevealed = false,
+  fillColor = "white",
 }: {
   animation: Animation;
   keepRevealed?: boolean;
+  fillColor?: LyricFillColor;
 }) {
   const sample = "When you light the candle";
   if (animation === "word") {
@@ -28,7 +30,7 @@ export function LyricAnimationPreview({
       </div>
     );
   }
-  if (animation === "apple") {
+  if (animation === "apple" || animation === "swipe") {
     return (
       <div className="flex h-full items-center justify-center overflow-hidden px-1 text-[9px] font-semibold whitespace-nowrap text-white">
         <span className="anim-apple inline-block">light the candle</span>
@@ -43,6 +45,7 @@ export function LyricAnimationPreview({
         index={0}
         preview
         keepRevealed={keepRevealed}
+        fillColor={fillColor}
       />
     </div>
   );

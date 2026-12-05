@@ -958,7 +958,7 @@ const ALLOWED_URIS: &[&str] = &[
     "ms-settings:nightlight",
     "https://github.com/Bipin223",
     "https://github.com/Bipin223/WinZal",
-    "https://bipin-rijal.com.np",
+    "https://bipin-rijal.vercel.app",
 ];
 
 #[tauri::command]

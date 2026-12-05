@@ -1,4 +1,4 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import type { ComponentType } from "react";
 import {
   ArrowsLeftRight,
   CheckCircle,
@@ -18,26 +18,23 @@ import { ChatBubbleIcon } from "../ui/ChatBubbleIcon";
 import { VaultDockIcon } from "../ui/glyphs";
 import { DiscordLogo } from "../ui/brands";
 import { OverviewView } from "../features/overview/OverviewView";
+import { AppsView } from "../features/apps/AppsView";
 import { AppsIcon } from "../features/apps/AppsIcon";
+import { NowPlayingView } from "../features/now-playing/NowPlayingView";
+import { TimerView } from "../features/timer/TimerView";
+import { TodosView } from "../features/todos/TodosView";
+import { NotesView } from "../features/notes/NotesView";
+import { ClipboardView } from "../features/clipboard/ClipboardView";
+import { ShelfView } from "../features/shelf/ShelfView";
+import { AskView } from "../features/ask/AskView";
+import { ConvertView } from "../features/convert/ConvertView";
 
-// Heavy tools load on first open (a local chunk during the notch morph) instead
-// of sitting parsed in the renderer for the whole session.
-const AppsView = lazy(() => import("../features/apps/AppsView").then((m) => ({ default: m.AppsView })));
-const NowPlayingView = lazy(() => import("../features/now-playing/NowPlayingView").then((m) => ({ default: m.NowPlayingView })));
-const TimerView = lazy(() => import("../features/timer/TimerView").then((m) => ({ default: m.TimerView })));
-const TodosView = lazy(() => import("../features/todos/TodosView").then((m) => ({ default: m.TodosView })));
-const NotesView = lazy(() => import("../features/notes/NotesView").then((m) => ({ default: m.NotesView })));
-const ClipboardView = lazy(() => import("../features/clipboard/ClipboardView").then((m) => ({ default: m.ClipboardView })));
-const ShelfView = lazy(() => import("../features/shelf/ShelfView").then((m) => ({ default: m.ShelfView })));
-const AskView = lazy(() => import("../features/ask/AskView").then((m) => ({ default: m.AskView })));
-const ConvertView = lazy(() => import("../features/convert/ConvertView").then((m) => ({ default: m.ConvertView })));
-const WeatherView = lazy(() => import("../features/weather/WeatherView").then((m) => ({ default: m.WeatherView })));
-const SystemView = lazy(() => import("../features/system/SystemView").then((m) => ({ default: m.SystemView })));
-const DiscordView = lazy(() => import("../features/discord/DiscordView").then((m) => ({ default: m.DiscordView })));
-const RecordingView = lazy(() => import("../features/recording/RecordingView").then((m) => ({ default: m.RecordingView })));
-const VaultView = lazy(() => import("../features/vault/VaultView").then((m) => ({ default: m.VaultView })));
-const SettingsView = lazy(() => import("../features/settings/SettingsView").then((m) => ({ default: m.SettingsView })));
-
+import { WeatherView } from "../features/weather/WeatherView";
+import { SystemView } from "../features/system/SystemView";
+import { DiscordView } from "../features/discord/DiscordView";
+import { RecordingView } from "../features/recording/RecordingView";
+import { VaultView } from "../features/vault/VaultView";
+import { SettingsView } from "../features/settings/SettingsView";
 
 /**
  * Registry of all tools in the open notch. New tool = new entry here
@@ -53,7 +50,7 @@ export interface NotchTab {
   label: string;
   icon: Icon;
   size: { w: number; h: number };
-  View: ComponentType | LazyExoticComponent<ComponentType>;
+  View: ComponentType;
 }
 
 export const tabs: NotchTab[] = [

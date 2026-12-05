@@ -7,13 +7,13 @@ import {
 import { springs } from "../design/motion";
 import { BluetoothOnIcon, MediaPauseIcon, MediaPlayIcon, RefreshIcon, SolidLockIcon, WifiOffIcon, WifiOnIcon } from "../ui/glyphs";
 import { media, useNowPlaying, type MediaSession } from "../platform/media";
+import { OutputFlyout } from "../features/now-playing/outputs";
 import { systemControls } from "../platform/services";
 import { settings } from "../settings/store";
 import { t } from "../i18n";
 import { Switch } from "../ui/controls";
 import { SelectedDot } from "../ui/SelectedDot";
 import { closeFlyout, flyout, type FlyoutKind } from "./flyout";
-import { OutputFlyout } from "../features/now-playing/outputs";
 import {
   bluetooth,
   connectBluetooth,
@@ -32,10 +32,8 @@ import {
  * notch, without a second WebView.
  */
 export function FlyoutLayer() {
-  const { kind, side, anchorTop } = flyout.use();
+  const { kind, side } = flyout.use();
   const material = settings.use().appearance.material;
-  // Output follows the picker row; the other panels hang from the top edge.
-  const top = kind === "output" ? Math.max(0, (anchorTop ?? 0) - 10) : 0;
   return (
     <AnimatePresence>
       {kind && (
@@ -46,9 +44,9 @@ export function FlyoutLayer() {
             material === "liquid" ? "liquid-glass" : material === "glass" ? "bg-notch backdrop-blur-2xl" : "bg-elevated"
           }`}
           style={{
-            width: kind === "sessions" ? 334 : kind === "output" ? 220 : 300,
+            width: kind === "sessions" ? 334 : 300,
             maxHeight: 336,
-            top,
+            top: 0,
             ...(side === "left" ? { right: "calc(100% + 12px)" } : { left: "calc(100% + 12px)" }),
             transformOrigin: side === "left" ? "100% 18%" : "0% 18%",
             willChange: "transform, opacity",

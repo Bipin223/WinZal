@@ -12,7 +12,7 @@ import { LyricEffect } from "./LyricEffect";
 import { lyricsTextWidth } from "./lyricsWidth";
 import { uiFontFamily } from "../../ui/font";
 import { LiveEdge } from "../../notch/liveEdges";
-import { settings, type LyricAnimation } from "../../settings/store";
+import { settings, type LyricAnimation, type LyricFillColor } from "../../settings/store";
 import { t } from "../../i18n";
 
 /**
@@ -100,6 +100,7 @@ export function LiveActivity({ np }: { np: NowPlaying }) {
             wordTimes={words}
             np={np}
             keepRevealed={appearance.lyricsKeepRevealed}
+            fillColor={appearance.lyricsFillColor}
           />
         ) : (
           <AnimatePresence mode="popLayout" initial={false}>
@@ -160,7 +161,7 @@ function FadeBox({ children, fade = true }: { children: ReactNode; fade?: boolea
       resize.disconnect();
       mutation.disconnect();
     };
-  }, []);
+  });
   return (
     <div
       ref={box}
@@ -192,6 +193,7 @@ type LyricLineProps = {
   wordTimes?: LyricWordTime[] | null;
   np: NowPlaying;
   keepRevealed?: boolean;
+  fillColor?: LyricFillColor;
 };
 
 /**
@@ -201,7 +203,7 @@ type LyricLineProps = {
  */
 export function LyricSwap(props: LyricLineProps) {
   const ambient = props.animation === "ambient";
-  const apple = props.animation === "apple";
+  const apple = props.animation === "apple" || props.animation === "swipe";
   const exit = ambient
     ? { opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.3, ease: [0.4, 0, 0.2, 1] as const } }
     : apple
@@ -250,9 +252,10 @@ function LyricLine({
   wordTimes = null,
   np,
   keepRevealed = false,
+  fillColor = "white",
 }: LyricLineProps) {
   const inline = layout === "inline";
-  const apple = animation === "apple";
+  const apple = animation === "apple" || animation === "swipe";
   // Replace the line in one commit: no exit wait, no overlap, no 180 ms fade
   // before the new words become readable. The first word is already visible;
   // the rest of the chosen effect still animates from the exact timestamp.
@@ -311,6 +314,7 @@ function LyricLine({
                 wordTimes={wordTimes}
                 np={np}
                 keepRevealed={keepRevealed}
+                fillColor={fillColor}
               />
             )}
           </LyricText>

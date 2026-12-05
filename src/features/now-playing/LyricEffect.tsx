@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useAnimationFrame } from "motion/react";
-import type { LyricAnimation } from "../../settings/store";
+import type { LyricAnimation, LyricFillColor } from "../../settings/store";
 import { livePosition, type NowPlaying } from "../../platform/media";
 import type { LyricWordTime } from "../../platform/services";
 
-type LabAnimation = Exclude<LyricAnimation, "word" | "apple">;
+type LabAnimation = Exclude<LyricAnimation, "word" | "apple" | "swipe">;
 
 /** Character-weighted word starts, so long words get more of the line. */
 function wordOffsets(words: string[]): number[] {
@@ -90,6 +90,7 @@ export function LyricEffect({
   np = null,
   preview = false,
   keepRevealed = false,
+  fillColor = "white",
 }: {
   animation: LabAnimation;
   text: string;
@@ -101,9 +102,11 @@ export function LyricEffect({
   preview?: boolean;
   /** Keep the words that have already been sung visible. */
   keepRevealed?: boolean;
+  fillColor?: LyricFillColor;
 }) {
   if (animation === "glitch") return <GlitchText text={text} />;
   if (animation === "spot") return <SpotlightText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} />;
+  if (animation === "continuous-fill") return <ContinuousFillText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} fillColor={fillColor} />;
   if (animation === "spark") return <SparkText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} keepRevealed={keepRevealed} />;
   if (animation === "orbit") return <OrbitText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} />;
   if (animation === "ambient") return <AmbientText text={text} start={start} end={end} wordTimes={wordTimes} np={np} preview={preview} />;
@@ -146,7 +149,6 @@ function WordProgress({
 
   useAnimationFrame(() => {
     const duration = preview ? 2.2 : Math.max(0.35, timing.current.end - timing.current.start);
-    // (the word clock below uses absolute seconds when real word times exist)
     const elapsed = preview
       ? (performance.now() / 1000) % 2.6
       : np
@@ -158,29 +160,14 @@ function WordProgress({
     froms.forEach((from, i) => {
       if (progress >= from) active = i;
     });
-    // Absolute position on the line clock, so a word can fill over its own
-    // start/end instead of stretching until the next word begins.
-    const absolute = timing.current.start + elapsed;
     words.forEach((_, i) => {
-      let p: number;
-      const word = segments?.[i];
-      if (!preview && word) {
-        const from = word.at;
-        const to = word.end && word.end > from ? word.end : (segments?.[i + 1]?.at ?? timing.current.end);
-        p = Math.min(1, Math.max(0, (absolute - from) / Math.max(0.0001, to - from)));
-      } else {
-        const from = froms[i];
-        const to = froms[i + 1] ?? 1;
-        p = Math.min(1, Math.max(0, (progress - from) / Math.max(0.0001, to - from)));
-      }
-      // Overlapping word ends must never leave an already-sung word half filled.
-      if (i < active) p = 1;
+      const from = froms[i];
+      const to = froms[i + 1] ?? 1;
+      const p = Math.min(1, Math.max(0, (progress - from) / Math.max(0.0001, to - from)));
       const el = refs.current[i];
       if (!el) return;
       el.classList.toggle("dim", i !== active);
       el.classList.toggle("hot", i === active);
-      // The specular glow band rides the fill's leading edge.
-      el.style.setProperty("--lead", p.toFixed(4));
       const fill = el.querySelector<HTMLElement>(".lab-fill");
       if (fill) {
         if (p <= 0) fill.style.clipPath = animation === "liquid" ? "inset(100% 0 0 0)" : "inset(0 100% 0 0)";
@@ -200,9 +187,6 @@ function WordProgress({
           {(animation === "fill" || animation === "liquid") && (
             <span className={`lab-fill ${animation === "fill" ? "lab-fill-right" : "lab-fill-up"}`}>{word}</span>
           )}
-          <span className="lab-lead" aria-hidden="true">
-            {word}
-          </span>
           {!segments && i < words.length - 1 ? "\u00A0" : ""}
         </span>
       ))}
@@ -473,3 +457,123 @@ function GlitchText({ text }: { text: string }) {
   }, [text]);
   return <span className="lab-line lab-glitch tabular-nums">{shown}</span>;
 }
+
+function ContinuousFillText({
+  text,
+  start,
+  end,
+  wordTimes,
+  np,
+  preview,
+  fillColor,
+}: {
+  text: string;
+  start: number;
+  end: number;
+  wordTimes?: LyricWordTime[] | null;
+  np: NowPlaying | null;
+  preview: boolean;
+  fillColor: LyricFillColor;
+}) {
+  const segments = timedSegments(text, wordTimes);
+  const words = segments ? segments.map((word) => word.text) : text.split(/\s+/).filter(Boolean);
+  const lineText = segments ? words.join("") : words.join(" ");
+  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const fillRef = useRef<HTMLSpanElement | null>(null);
+  const prevKey = useRef("");
+  const timing = useRef({ start, end });
+  timing.current = { start, end };
+
+  // Character-weighted cumulative span of each word along the full line (0..1).
+  const totalChars = Math.max(1, lineText.length);
+  const charStarts: number[] = [];
+  const charEnds: number[] = [];
+  let cursor = 0;
+  words.forEach((w, idx) => {
+    charStarts.push(cursor / totalChars);
+    cursor += w.length;
+    charEnds.push(cursor / totalChars);
+    if (!segments && idx < words.length - 1) cursor += 1; // space
+  });
+
+  useAnimationFrame(() => {
+    const duration = preview ? 2.2 : Math.max(0.35, timing.current.end - timing.current.start);
+    const elapsed = preview
+      ? (performance.now() / 1000) % 3.2
+      : np
+        ? livePosition(np) - timing.current.start
+        : 0;
+    const sweepDuration = duration * (segments ? 1 : 0.92);
+    const absolute = timing.current.start + elapsed;
+
+    let lineP: number;
+    let overSec = 0;
+    if (!preview && segments && segments.length >= 2) {
+      const firstAt = segments[0].at;
+      const lastEnd = timing.current.end;
+      if (absolute <= firstAt) {
+        lineP = 0;
+      } else if (absolute >= lastEnd) {
+        lineP = 1;
+        overSec = absolute - lastEnd;
+      } else {
+        // Piecewise-linear interpolation across word start timestamps -> continuous X position.
+        let segIdx = 0;
+        for (let i = 0; i < segments.length; i++) {
+          if (absolute >= segments[i].at) segIdx = i;
+        }
+        const t0 = segments[segIdx].at;
+        const t1 = segIdx < segments.length - 1 ? segments[segIdx + 1].at : lastEnd;
+        const x0 = charStarts[segIdx];
+        const x1 = segIdx < segments.length - 1 ? charStarts[segIdx + 1] : 1;
+        const frac = Math.min(1, Math.max(0, (absolute - t0) / Math.max(0.01, t1 - t0)));
+        lineP = x0 + (x1 - x0) * frac;
+      }
+    } else {
+      const raw = elapsed / sweepDuration;
+      lineP = Math.min(1, Math.max(0, raw));
+      overSec = Math.max(0, elapsed - sweepDuration);
+    }
+
+    const wrap = wrapRef.current;
+    const fill = fillRef.current;
+    if (!wrap || !fill) return;
+
+    let lead = lineP;
+    let hot = lineP > 0 && lineP < 1;
+    if (lineP > 0 && lineP < 1) {
+      lead = Math.max(0.015, lineP);
+      hot = true;
+    } else if (lineP >= 1) {
+      const exitFrac = overSec / 0.34;
+      if (exitFrac < 1) {
+        lead = 1 + exitFrac * 0.24;
+        hot = true;
+      } else {
+        lead = 1.24;
+        hot = false;
+      }
+    }
+
+    const qP = lineP <= 0 ? 0 : lineP >= 1 ? 1 : Math.round(lineP * 1000) / 1000;
+    const qLead = Math.round(lead * 500) / 500;
+    const key = `${qP}|${qLead}|${hot ? 1 : 0}`;
+    if (prevKey.current === key) return;
+    prevKey.current = key;
+
+    wrap.classList.toggle("hot", hot);
+    wrap.style.setProperty("--lead", qLead.toFixed(4));
+    fill.style.clipPath = qP <= 0 ? "inset(0 100% 0 0)" : qP >= 1 ? "inset(0 0 0 0)" : `inset(0 ${((1 - qP) * 100).toFixed(2)}% 0 0)`;
+  });
+
+  return (
+    <span className={`lab-line lab-mode-fill lab-fill-continuous lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
+      <span ref={wrapRef} className="lab-w">
+        <span className="lab-base">{lineText}</span>
+        <span ref={fillRef} className="lab-fill lab-fill-right">{lineText}</span>
+        <span className="lab-lead" aria-hidden="true">{lineText}</span>
+      </span>
+    </span>
+  );
+}
+

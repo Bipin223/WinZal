@@ -19,10 +19,13 @@ export type TypeAxis = { size: number; weight: number };
 /** Lyric entrance effects; `word` is the retained original. */
 export type UiFont = "inter" | "onest" | "system" | "mono";
 
+export type LyricFillColor = "white" | "accent";
 export type LyricAnimation =
   | "word"
+  | "swipe"
   | "apple"
   | "fill"
+  | "continuous-fill"
   | "glitch"
   | "liquid"
   | "spot"
@@ -94,7 +97,6 @@ export interface Settings {
   /** Per-role size/weight offsets; 0 = the built-in default. */
   typography: Record<TypeRole, TypeAxis>;
   /** Notch colours and shape. `accent: "auto"` follows the album art. */
-  /** Minutes of inactivity before Vault auto-locks (0 = never). */
   vaultLockAfter: number;
   appearance: {
     accent: string;
@@ -184,6 +186,7 @@ export interface Settings {
     lyricsGlowStyle: LyricGlowStyle;
     /** Line entrance effect. */
     lyricsAnimation: LyricAnimation;
+    lyricsFillColor?: LyricFillColor;
     /** Spark: keep already-sung words visible instead of dimming them again. */
     lyricsKeepRevealed: boolean;
     /** true = hardware acceleration (smoother, more RAM); false = software/CPU (less RAM, more CPU). */
@@ -310,6 +313,7 @@ const defaults: Settings = {
     lyricsVisualizerStyle: "bars",
     lyricsGlowStyle: "aurora",
     lyricsAnimation: "word",
+    lyricsFillColor: "white",
     lyricsKeepRevealed: false,
     gpuAcceleration: false,
     gpuPreference: "igpu",

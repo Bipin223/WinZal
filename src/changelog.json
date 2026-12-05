@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.5",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Restored clean v1.7.16 base with original smooth animations, synchronous tabs, and untouched clock/display positioning"
+      },
+      {
+        "en": "Added bold iPhone/SF-style icons, updated Vault & Clipboard, Swipe up & Continuous sweep lyrics, clean Timer pill, and Now Playing audio output switcher"
+      }
+    ]
+  },
+  {
     "version": "2.2.4",
     "date": "2026-12-05",
     "items": [
