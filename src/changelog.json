@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.4",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Restored clean v2.0.1 base with original animations, springs, layout, and WebView2 pipeline"
+      },
+      {
+        "en": "Applied bold iPhone/SF-style icons plus updated Vault (PIN, auto-lock, Insert, API tokens) and Clipboard capsule UI"
+      }
+    ]
+  },
+  {
     "version": "2.2.3",
     "date": "2026-12-03",
     "items": [

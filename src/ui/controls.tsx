@@ -368,6 +368,12 @@ export function Select<T extends string>(props: {
     const bounds = ref.current
       ?.closest("[data-notch-hit]")
       ?.getBoundingClientRect();
+    const minX = (bounds?.left ?? 0) + MENU_EDGE;
+    const maxX = Math.min(bounds?.right ?? window.innerWidth, window.innerWidth) - MENU_EDGE;
+    const available = Math.max(1, maxX - minX);
+    // Stay under the trigger but clamp so the menu never hangs off the edge.
+    const width = Math.min(trigger.width, available);
+    const left = Math.min(Math.max(trigger.left, minX), Math.max(minX, maxX - width));
     const minY = (bounds?.top ?? 0) + MENU_EDGE;
     const maxY =
       Math.min(bounds?.bottom ?? window.innerHeight, window.innerHeight) -
@@ -378,8 +384,8 @@ export function Select<T extends string>(props: {
     const up = below < wanted && above > below;
     const room = up ? above : below;
     setPos({
-      left: trigger.left,
-      width: trigger.width,
+      left,
+      width,
       up,
       maxHeight: Math.max(MENU_ROW + 8, Math.min(wanted, room)),
       ...(up
@@ -413,7 +419,11 @@ export function Select<T extends string>(props: {
     };
   }, [open]);
 
-  const host = ref.current?.closest("[data-notch-hit]") ?? document.body;
+  // Portal into the island root, not the transformed hit zone: fixed
+  // coordinates stay viewport-relative and the island's theme vars inherit.
+  const notchRoot = ref.current?.closest("[data-surface]") as HTMLElement | null;
+  const material = notchRoot?.getAttribute("data-material") ?? "solid";
+  const host = notchRoot ?? document.body;
   const current = props.options.find((o) => o.value === props.value);
   return (
     <div ref={ref} className={`relative ${props.width ?? "w-28"}`}>
@@ -436,7 +446,10 @@ export function Select<T extends string>(props: {
           {open && pos && (
             <motion.div
               ref={menu}
-              className="pointer-events-auto fixed z-[60] overflow-y-auto rounded-[10px] bg-elevated p-1 shadow-[0_10px_30px_rgb(0_0_0/0.6)] ring-1 ring-separator [scrollbar-width:none]"
+              data-flyout-hit
+              className={`pointer-events-auto fixed z-[60] overflow-y-auto rounded-[10px] p-1 [scrollbar-width:none] ${
+                material === "liquid" || material === "glass" ? "notch-menu" : "bg-elevated"
+              }`}
               style={{
                 left: pos.left,
                 width: pos.width,

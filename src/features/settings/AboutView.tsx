@@ -34,7 +34,7 @@ export function AboutView() {
           </p>
           <div className="mt-4 flex items-center gap-2">
             <LinkButton icon={GithubLogo} label="GitHub" onClick={() => open("https://github.com/Bipin223")} />
-            <LinkButton icon={Globe} label={t("Website")} onClick={() => open("https://bipin-rijal.vercel.app")} />
+            <LinkButton icon={Globe} label={t("Website")} onClick={() => open("https://bipin-rijal.com.np")} />
           </div>
         </div>
       </div>

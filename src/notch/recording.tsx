@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { motion } from "motion/react";
 import { springs } from "../design/motion";
 import { privacy } from "../features/privacy/store";
 import { t } from "../i18n";
 
-/** Width reserved at the right end of the closed pill for the recording badge. */
-export const RECORDING_EXTRA = 72;
-/** How far the live content moves left to leave room for the badge. */
-export const RECORDING_INSET = 70;
+/** First-frame estimate; the real chip width is measured from the DOM. */
+export const RECORDING_GUESS = 38;
 
 /** Screen-recording state plus the local start time (for the elapsed clock). */
 export function useRecording() {
@@ -23,7 +21,7 @@ export function useRecording() {
  * Right-end recording chip: blinking red dot + elapsed time. It is part of the
  * closed pill, so it appears and disappears with the notch shape's spring.
  */
-export function RecordingBadge({ since, className = "" }: { since: number | null; className?: string }) {
+export function RecordingBadge({ since, className = "", measureRef }: { since: number | null; className?: string; measureRef?: Ref<HTMLDivElement> }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
@@ -34,6 +32,7 @@ export function RecordingBadge({ since, className = "" }: { since: number | null
 
   return (
     <motion.div
+      ref={measureRef}
       aria-label={t("Screen is being recorded")}
       className={`pointer-events-none z-10 flex h-[18px] items-center gap-1 ${className}`}
       initial={{ opacity: 0, scale: 0.9, x: 5 }}

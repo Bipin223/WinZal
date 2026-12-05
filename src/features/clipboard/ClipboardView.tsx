@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  ArrowsOutSimple,
   Copy,
   File,
   FileArchive,
@@ -27,7 +26,7 @@ import { MAX_SIZE, requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
 import { clipboard, useClipboard, type ClipItem } from "../../platform/clipboard";
 import { Redacted, Segmented } from "../../ui/controls";
-import { AskAIPill, CardButton, CopyCheck } from "../../ui/CardActions";
+import { AskAIPill, CardActionCapsule, CardCapsuleButton, CardExpandButton, CopyCheck } from "../../ui/CardActions";
 import { ImagePreviewPane, type LoadedImagePreview } from "../../ui/ImagePreview";
 import { usePresenting } from "../privacy/store";
 import { askAI } from "../ask/handoff";
@@ -181,32 +180,38 @@ export function ClipboardView() {
                 selected={previewId === item.id}
                 onClick={() => (item.thumbnail && !hidden ? setPreviewId((p) => (p === item.id ? null : item.id)) : void copy(item.id))}
               />
-              <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                <CardButton label={t("Copy")} icon={Copy} copied={copied === item.id} onClick={() => void copy(item.id)} />
-                <CardButton label={t("Remove")} icon={X} onClick={() => clipboard.remove(item.id)} />
-              </div>
+              {item.pinned && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute top-1.5 left-1.5 z-[8] flex size-[18px] items-center justify-center rounded-full border border-[#ffd60a]/35 bg-black/65 text-[#ffd60a] transition-opacity duration-150 group-hover:opacity-0"
+                >
+                  <PushPin size={9} weight="fill" />
+                </span>
+              )}
+              <CardActionCapsule className="pointer-events-none absolute top-1.5 left-1/2 z-10 -translate-x-1/2 -translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100">
+                <CardCapsuleButton
+                  label={item.pinned ? t("Unpin") : t("Pin")}
+                  icon={PushPin}
+                  weight={item.pinned ? "fill" : "bold"}
+                  active={item.pinned}
+                  onClick={() => clipboard.pin(item.id, !item.pinned)}
+                />
+                <CardCapsuleButton label={t("Copy")} icon={Copy} copied={copied === item.id} onClick={() => void copy(item.id)} />
+                <CardCapsuleButton label={t("Remove")} icon={X} danger onClick={() => clipboard.remove(item.id)} />
+              </CardActionCapsule>
               {!hidden && item.thumbnail && (
-                <CardButton
+                <CardExpandButton
                   label={t("Preview")}
-                  icon={ArrowsOutSimple}
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100"
+                  className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 scale-90 opacity-0 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100"
                   onClick={() => setPreviewId((p) => (p === item.id ? null : item.id))}
                 />
               )}
               {!hidden && (
                 <AskAIPill
-                  className="absolute inset-x-2 bottom-2 opacity-0 group-hover:opacity-100"
+                  className="pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
                   onClick={() => void askAbout(item)}
                 />
               )}
-              <CardButton
-                label={item.pinned ? t("Unpin") : t("Pin")}
-                icon={PushPin}
-                weight={item.pinned ? "fill" : "bold"}
-                active={item.pinned}
-                className={`absolute top-2 left-2 ${item.pinned ? "" : "opacity-0 group-hover:opacity-100"}`}
-                onClick={() => clipboard.pin(item.id, !item.pinned)}
-              />
             </motion.div>
           ))}
         </AnimatePresence>
@@ -266,13 +271,13 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
     >
       {isImage && (
         <>
-          <img src={item.thumbnail!} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
-          {/* Gradient so icon and time stay readable on any image. */}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/50" />
+          <img src={item.thumbnail!} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />
+          {/* Subtle top/bottom gradient so icon and time stay readable on any image. */}
+          <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-black/50 via-transparent to-black/45" />
         </>
       )}
 
-      <div className="relative flex items-center justify-between text-label-3">
+      <div className="relative z-[3] flex items-center justify-between text-label-3">
         <KindIcon
           size={14}
           weight="bold"
@@ -283,7 +288,7 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
         </span>
       </div>
 
-      {hidden ? <Redacted lines={3} className="relative" /> : <Body item={item} />}
+      <div className="relative z-[3] min-w-0">{hidden ? <Redacted lines={3} className="relative" /> : <Body item={item} />}</div>
 
       <AnimatePresence>
         {copied && (

@@ -261,3 +261,74 @@ export function TotpForm(props: { onDone: () => void; run: (action: () => Promis
     </div>
   );
 }
+
+// ---------- API Key / Token ----------
+
+export function TokenForm(props: {
+  item: VaultItem | null;
+  token: string;
+  onDone: () => void;
+  run: (action: () => Promise<void>) => Promise<void>;
+}) {
+  const [name, setName] = useState(props.item?.name ?? "");
+  const [token, setToken] = useState(props.token);
+  const [baseUrl, setBaseUrl] = useState(props.item?.username ?? "");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const id = window.setTimeout(() => setConfirmDelete(false), 3000);
+    return () => window.clearTimeout(id);
+  }, [confirmDelete]);
+
+  const canSave = name.trim() !== "" && token.trim() !== "";
+  const save = () =>
+    canSave &&
+    void props.run(async () => {
+      await vault.saveToken({ id: props.item?.id ?? null, name, baseUrl, token });
+      props.onDone();
+    });
+
+  return (
+    <div className="flex h-full flex-col gap-2">
+      {props.item && (
+        <HeaderActions>
+          <HeaderButton
+            label={confirmDelete ? t("Really delete?") : t("Delete")}
+            active={confirmDelete}
+            onClick={() =>
+              confirmDelete
+                ? void props.run(async () => {
+                    await vault.remove(props.item!.id);
+                    props.onDone();
+                  })
+                : setConfirmDelete(true)
+            }
+          >
+            <Trash size={14} weight="bold" className={confirmDelete ? "text-red" : undefined} />
+          </HeaderButton>
+        </HeaderActions>
+      )}
+      <Group>
+        <Row label={t("Name")}>
+          <TextField value={name} onChange={setName} placeholder={t("e.g. OpenAI, GitHub PAT")} width={FIELD} onSubmit={save} autoFocus={!props.item} />
+        </Row>
+        <Row label={t("API key / token")}>
+          <TextField value={token} onChange={setToken} secret placeholder={t("Paste key or token")} width={FIELD} onSubmit={save} />
+        </Row>
+        <Row label={t("Base URL")}>
+          <TextField value={baseUrl} onChange={setBaseUrl} placeholder={t("optional · e.g. https://api.openai.com/v1")} width={FIELD} onSubmit={save} />
+        </Row>
+      </Group>
+
+      <div className="mt-auto flex items-center gap-2">
+        <div className="ml-auto flex gap-2">
+          <Button onClick={props.onDone}>{t("Cancel")}</Button>
+          <Button primary disabled={!canSave} onClick={save}>
+            {props.item ? t("Save") : t("Add")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

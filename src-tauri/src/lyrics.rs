@@ -22,6 +22,8 @@ use unicode_normalization::UnicodeNormalization;
 pub struct WordTime {
     text: String,
     at: f64,
+    /// Word end when the provider gives one; 0 means "use the next word".
+    end: f64,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -162,6 +164,8 @@ struct FileWord {
     text: String,
     #[serde(default)]
     start_ms: f64,
+    #[serde(default)]
+    end_ms: Option<f64>,
 }
 
 fn parse_lyricsfile(raw: &str) -> Vec<WordLine> {
@@ -187,7 +191,9 @@ fn parse_lyricsfile(raw: &str) -> Vec<WordLine> {
                     if text.is_empty() {
                         return None;
                     }
-                    Some(WordTime { text, at: word.start_ms / 1000.0 })
+                    let at = word.start_ms / 1000.0;
+                    let end = word.end_ms.map(|ms| ms / 1000.0).filter(|end| *end > at).unwrap_or(0.0);
+                    Some(WordTime { text, at, end })
                 })
                 .collect();
             Some(WordLine { text, at, end, words })
@@ -254,6 +260,7 @@ fn attr_time(element: &BytesStart<'_>, name: &str) -> f64 {
 fn parse_ttml(raw: &str) -> Vec<WordLine> {
     struct Span {
         begin: f64,
+        end: f64,
         text: String,
         skip: bool,
         has_child: bool,
@@ -317,6 +324,7 @@ fn parse_ttml(raw: &str) -> Vec<WordLine> {
                     }
                     spans.push(Span {
                         begin: attr_time(&event, "begin"),
+                        end: attr_time(&event, "end"),
                         text: String::new(),
                         skip: role.starts_with("x-"),
                         has_child: false,
@@ -348,7 +356,7 @@ fn parse_ttml(raw: &str) -> Vec<WordLine> {
                             let text = span.text;
                             if let Some(state) = line.as_mut() {
                                 state.text.push_str(&text);
-                                state.words.push(WordTime { text, at: span.begin });
+                                state.words.push(WordTime { text, at: span.begin, end: span.end });
                             }
                         }
                     }

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { AnimatePresence, animate, motion, useMotionValue, type Transition } from "motion/react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { AnimatePresence, motion, type Transition } from "motion/react";
 import { Drop, GearSix, Ghost, Lightning, PushPin } from "@phosphor-icons/react";
 import { FocusMoonIcon } from "../ui/glyphs";
 import { content, springs } from "../design/motion";
@@ -26,8 +26,7 @@ import { notifications } from "../notifications/store";
 import { DOCK_HEIGHT, HEADER_HEIGHT, geometry, openGeometry, type NotchGeometry } from "./geometry";
 import { HeaderButton, headerSlot } from "./header";
 import { ClockMeta, CompactClock } from "./ClockFace";
-import { LiveRightInset } from "./liveEdges";
-import { RECORDING_EXTRA, RECORDING_INSET, RecordingBadge, useRecording } from "./recording";
+import { RECORDING_GUESS, RecordingBadge, useRecording } from "./recording";
 import { sizeOverride } from "./size";
 import { lyricsTextWidth } from "../features/now-playing/lyricsWidth";
 import { DARK_SURFACE, LIGHT_SURFACE, isLightColor, useThemeLight } from "../features/appearance/theme";
@@ -250,13 +249,25 @@ export function Notch() {
   // Screen recording gets its own chip at the right end of the closed pill.
   const { recording, since } = useRecording();
   const showRecording = recording && !idleLine && status !== "open" && !alertView;
-  // Recording keeps the pill's dynamic left edge and extends only to the right.
-  const recordingShift = showRecording ? RECORDING_EXTRA / 2 : 0;
-  const rightInset = useMotionValue(0);
+  // Measure the real chip (dot + elapsed text) instead of reserving a fixed
+  // width. The pill then extends exactly as far as the chip needs, and grows
+  // when the timer crosses an hour, never leaving an empty gap.
+  const recordingRef = useRef<HTMLDivElement>(null);
+  const [recordingWidth, setRecordingWidth] = useState(0);
   useEffect(() => {
-    const control = animate(rightInset, showRecording ? RECORDING_INSET : 0, springs.snappy);
-    return () => control.stop();
-  }, [showRecording, rightInset]);
+    if (!showRecording) return;
+    const el = recordingRef.current;
+    if (!el) return;
+    const report = () => setRecordingWidth(Math.ceil(el.offsetWidth));
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    report();
+    return () => ro.disconnect();
+  }, [showRecording]);
+  // 8 px from the right edge + an 8 px gap before the live content.
+  const recordingExtra = showRecording ? (recordingWidth || RECORDING_GUESS) + 16 : 0;
+  // Recording keeps the pill's dynamic left edge and extends only to the right.
+  const recordingShift = recordingExtra / 2;
   // The idle line never passes through the small notch: line → slightly bigger line on
   // hover → open, and straight back to the line on close.
   const lineIdle = idleLine && !alert;
@@ -328,13 +339,13 @@ export function Notch() {
   const clockContent = measuredClockWidth > 0 ? measuredClockWidth : 206 + clockExtra;
   const clockShapeWidth =
     Math.min(740, Math.max(76, clockContent + extraWidth + (status === "peek" ? 16 : 0))) +
-    (showRecording ? RECORDING_EXTRA : 0);
+    (showRecording ? recordingExtra : 0);
   // Battery alerts get their own compact capsule instead of the resting pill.
   const CAPSULE_PILL_W = 112;
   const restingWidth =
     clockPill && status !== "open"
       ? clockShapeWidth
-      : finalShape.w + (showRecording ? RECORDING_EXTRA : 0) + lyricsExtra + callTitleExtra;
+      : finalShape.w + recordingExtra + lyricsExtra + callTitleExtra;
   const displayShape = alertView
     ? { ...finalShape, w: CAPSULE_PILL_W, h: 30, r: 15, ear: 0 }
     : { ...finalShape, w: restingWidth };
@@ -457,28 +468,29 @@ export function Notch() {
     return () => window.clearTimeout(id);
   }, [status]);
 
-  // After a minute closed, let WebView2 lower its memory target; the first
-  // hover/peek restores normal before the notch opens, so paging stays hidden.
-  // Do not trim the working set while the panel is open: paging out live
-  // compositor pages was the only source of periodic hitches.
+  // After a minute closed, page out the WebView2 shell, utilities and the main
+  // process. While a live pill animates the renderer keeps its normal target
+  // and stays fully resident; only the idle pill pages the renderer out too.
   useEffect(() => {
-    if (status !== "closed" || gamingLive) {
+    if (status !== "closed") {
       setMemoryLow(false);
       return;
     }
     let repeat: number | undefined;
     const id = window.setTimeout(() => {
-      setMemoryLow(true);
+      const live = !!pillLive;
+      const trim = () => setMemoryLow(!live, live ? false : true);
+      trim();
       // A long-running closed notch should return to the low floor even after
       // small background touches; doing this while closed keeps it invisible.
-      repeat = window.setInterval(() => setMemoryLow(true), MEMORY_LOW_REPEAT_MS);
+      repeat = window.setInterval(trim, MEMORY_LOW_REPEAT_MS);
     }, MEMORY_LOW_AFTER_MS);
     return () => {
       window.clearTimeout(id);
       if (repeat !== undefined) window.clearInterval(repeat);
       setMemoryLow(false);
     };
-  }, [status, gamingLive]);
+  }, [status, pillLive]);
 
   // 1–9 switches tools while open and not typing.
   useEffect(() => {
@@ -549,9 +561,7 @@ export function Notch() {
           scrim={alertView ? 0 : readableGuard}
           scrimLight={surfaceLight}
         >
-          <LiveRightInset.Provider value={rightInset}>
-            <LiveSlot id={status === "open" ? null : pillLive} recording={showRecording} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
-          </LiveRightInset.Provider>
+          <LiveSlot id={pillLive} open={status === "open"} recordingExtra={recordingExtra} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
           {!alertView && clockWeather && !idleLine && status !== "open" && <ClosedClock rowRef={clockRow} visible={!pillLive} shiftX={recordingShift} />}
           <AnimatePresence>
             {chargingView && <ChargingPulse key="charging" percent={charge.percent} />}
@@ -564,7 +574,7 @@ export function Notch() {
           )}
           <AnimatePresence>
             {showRecording && (
-              <RecordingBadge key="recording" since={since} className="absolute top-1/2 right-2 -translate-y-1/2" />
+              <RecordingBadge key="recording" since={since} measureRef={recordingRef} className="absolute top-1/2 right-2 -translate-y-1/2" />
             )}
           </AnimatePresence>
 
@@ -598,7 +608,9 @@ export function Notch() {
                       animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
                       exit={{ opacity: 0, transform: "translateY(-2px)", transition: content.exit }}
                     >
-                      <tab.View />
+                      <Suspense fallback={<div className="h-full" />}>
+                        <tab.View />
+                      </Suspense>
                     </motion.div>
                   </AnimatePresence>
                 </div>

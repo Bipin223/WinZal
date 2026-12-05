@@ -1,10 +1,9 @@
-import { StrictMode, useEffect, useLayoutEffect } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { createRoot } from "react-dom/client";
 import { MotionConfig } from "motion/react";
 import "./styles/global.css";
 import { Notch } from "./notch/Notch";
-import { DesktopMock } from "./dev/DesktopMock";
 import { isNative } from "./platform/native";
 import { startDropListener } from "./platform/drop";
 import { systemControls, type PowerMode } from "./platform/services";
@@ -26,10 +25,12 @@ import { update } from "./lib/update";
 import { notifyUpdateAvailable } from "./notifications/store";
 import { startSystemToastWatch, stopSystemToastWatch } from "./notifications/system";
 import { showcase } from "./dev/showcase-data";
-import { startShowcase } from "./dev/showcase";
 import { startTheme } from "./features/appearance/theme";
 
-if (showcase) startShowcase();
+// Browser-only preview: never part of the native renderer's loaded modules.
+const DesktopMock = lazy(() => import("./dev/DesktopMock").then((m) => ({ default: m.DesktopMock })));
+
+if (showcase) void import("./dev/showcase").then((m) => m.startShowcase());
 
 startTheme();
 startDropListener();
@@ -192,7 +193,11 @@ function Root() {
   }, [motion]);
   return (
     <MotionConfig reducedMotion={motion === 0 ? "always" : "user"}>
-      {!isNative && <DesktopMock />}
+      {!isNative && (
+        <Suspense fallback={null}>
+          <DesktopMock />
+        </Suspense>
+      )}
       <Notch />
     </MotionConfig>
   );

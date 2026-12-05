@@ -94,6 +94,8 @@ export interface Settings {
   /** Per-role size/weight offsets; 0 = the built-in default. */
   typography: Record<TypeRole, TypeAxis>;
   /** Notch colours and shape. `accent: "auto"` follows the album art. */
+  /** Minutes of inactivity before Vault auto-locks (0 = never). */
+  vaultLockAfter: number;
   appearance: {
     accent: string;
     material: "solid" | "dark" | "glass" | "liquid";
@@ -227,6 +229,7 @@ const DEFAULT_OFF = new Set<string>(["discord", "vault"]);
 
 const defaults: Settings = {
   openMode: "hover",
+  vaultLockAfter: 5,
   hoverDelay: "normal",
   notifications: true,
   // Native banners stay hidden by default; WinZal's Dynamic Island card is the

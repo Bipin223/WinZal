@@ -160,7 +160,7 @@ function FadeBox({ children, fade = true }: { children: ReactNode; fade?: boolea
       resize.disconnect();
       mutation.disconnect();
     };
-  });
+  }, []);
   return (
     <div
       ref={box}
@@ -350,28 +350,22 @@ function LyricText({
     const el = box.current;
     if (!el) return;
     let alive = true;
-    let timer = 0;
-    setShift(0);
     const measure = () => {
       if (!alive) return;
+      // Measure the text itself, not the absolutely positioned spotlight or
+      // spark layer. scrollWidth includes those wide overlays, which used to
+      // trigger the marquee and slide the whole line left ("Say" -> "y").
       const text = el.firstElementChild as HTMLElement | null;
       const over = el.clientWidth > 8 ? Math.max(0, (text?.offsetWidth ?? el.scrollWidth) - el.clientWidth) : 0;
       setShift((prev) => (Math.abs(prev - over) > 1 ? over : prev));
     };
-    // Wait for the pill width spring to settle before starting any horizontal marquee,
-    // so expanding/contracting lyrics stay centered without a premature left-shift twitch.
-    const schedule = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(measure, 220);
-    };
-    schedule();
-    const ro = new ResizeObserver(schedule);
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     if (el.firstElementChild) ro.observe(el.firstElementChild);
-    void document.fonts?.ready.then(schedule);
+    void document.fonts?.ready.then(measure);
     return () => {
       alive = false;
-      window.clearTimeout(timer);
       ro.disconnect();
     };
   }, [resetKey]);

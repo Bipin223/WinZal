@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   EyeSlash,
-  Fingerprint,
   Key,
   LockSimple,
   LockSimpleOpen,
@@ -11,18 +10,38 @@ import {
   QrCode,
   Trash,
   WarningCircle,
-  type Icon,
+  type IconWeight,
 } from "@phosphor-icons/react";
+import {
+  VaultEditIcon,
+  VaultEyeIcon,
+  VaultEyeSlashIcon,
+  VaultInsertPassIcon,
+  VaultInsertUserIcon,
+  VaultKeyIcon,
+  VaultUserIcon,
+} from "../../ui/glyphs";
 import { content, tick } from "../../design/motion";
 import { createStore } from "../../lib/store";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { Button, Empty, Segmented, Skeleton } from "../../ui/controls";
 import { CopyCheck } from "../../ui/CardActions";
-import { VaultEditIcon, VaultEyeIcon, VaultEyeSlashIcon, VaultKeyIcon, VaultUserIcon } from "../../ui/glyphs";
-import { refreshVault, vault, vaultError, vaultStatus, type VaultCode, type VaultItem, type VaultKind } from "../../platform/vault";
+import {
+  cancelVaultAutoLock,
+  lockVaultImmediately,
+  refreshVault,
+  scheduleVaultAutoLock,
+  vault,
+  vaultError,
+  vaultStatus,
+  type VaultCode,
+  type VaultItem,
+  type VaultKind,
+} from "../../platform/vault";
+import { settings } from "../../settings/store";
 import { PinEntry, unlockResult } from "./PinEntry";
 import { HelloPrompt } from "./HelloPrompt";
-import { PasswordForm, TotpForm } from "./forms";
+import { PasswordForm, TokenForm, TotpForm } from "./forms";
 import { errorText } from "./errors";
 import { t } from "../../i18n";
 import { togglePresentation, usePresenting } from "../privacy/store";
@@ -34,7 +53,11 @@ const FEEDBACK_MS = 1400;
 /** Last segment survives closing the notch. */
 let savedKind: VaultKind = "password";
 
-type Screen = { kind: "list" } | { kind: "password"; item: VaultItem | null; password: string } | { kind: "totp" };
+type Screen =
+  | { kind: "list" }
+  | { kind: "password"; item: VaultItem | null; password: string }
+  | { kind: "token"; item: VaultItem | null; token: string }
+  | { kind: "totp" };
 
 /**
  * Vault: passwords and 2FA codes, encrypted on this PC (src-tauri/src/vault.rs).
@@ -42,6 +65,12 @@ type Screen = { kind: "list" } | { kind: "password"; item: VaultItem | null; pas
  */
 export function VaultView() {
   const hidden = usePresenting();
+  useEffect(() => {
+    if (hidden) {
+      revealStore.set(null);
+      lockVaultImmediately();
+    }
+  }, [hidden]);
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {hidden ? (
@@ -84,7 +113,6 @@ function VaultContent() {
   // Show the locked vault screen first; only start the Windows Hello / passkey
   // prompt after the user clicks Unlock.
   const [helloDismissed, setHelloDismissed] = useState(true);
-  const [helloSupported, setHelloSupported] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const setKind = (k: VaultKind) => {
@@ -93,13 +121,24 @@ function VaultContent() {
   };
 
   useEffect(() => {
+    // Reopening the Vault tab within the auto-lock window cancels the timer.
+    cancelVaultAutoLock();
     void refreshVault();
-    void vault.helloSupported().then(setHelloSupported, () => setHelloSupported(false));
+    const onUnload = () => lockVaultImmediately();
+    window.addEventListener("beforeunload", onUnload);
     return () => {
+      window.removeEventListener("beforeunload", onUnload);
       revealStore.set(null);
-      void vault.lock();
+      scheduleVaultAutoLock(settings.get().vaultLockAfter);
     };
   }, []);
+
+  // Keep the Rust session alive while the Vault tab is open (hover-open or pinned).
+  useEffect(() => {
+    if (!status?.unlocked) return;
+    const id = window.setInterval(() => void vault.heartbeat(), 60_000);
+    return () => window.clearInterval(id);
+  }, [status?.unlocked]);
 
   /** Runs an action; if Rust says "locked", asks for the PIN and tries again. */
   const run = async (action: () => Promise<void>) => {
@@ -180,9 +219,22 @@ function VaultContent() {
           <div className="text-body font-medium text-label">{t("Vault locked")}</div>
           <div className="mt-0.5 text-caption text-label-3">{t("Unlock with Windows Hello.")}</div>
         </div>
-        <Button primary onClick={() => setHelloDismissed(false)}>
-          {t("Unlock with Windows Hello")}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button primary onClick={() => setHelloDismissed(false)}>
+            {t("Unlock with Windows Hello")}
+          </Button>
+          <Button
+            onClick={() =>
+              void run(async () => {
+                await vault.helloUnlock();
+                await vault.helloDisable();
+                setHelloDismissed(true);
+              })
+            }
+          >
+            {t("Switch to Notch PIN")}
+          </Button>
+        </div>
       </div>
     );
   } else if (status.hello && !status.unlocked) {
@@ -196,12 +248,39 @@ function VaultContent() {
         }}
       />
     );
+  } else if (!status.hello && !status.unlocked && (status.pinPasswords || status.pinTotp)) {
+    key = "pin-locked";
+    body = (
+      <PinEntry
+        title={t("Unlock vault")}
+        lockedFor={status.lockedFor}
+        onSubmit={async (pin) => {
+          try {
+            await vault.unlock(pin);
+          } catch (e) {
+            return unlockResult(vaultError(e));
+          }
+          await refreshVault();
+          return null;
+        }}
+      />
+    );
   } else if (screen.kind === "password") {
     key = `password-${screen.item?.id ?? "new"}`;
     body = (
       <PasswordForm
         item={screen.item}
         password={screen.password}
+        onDone={() => setScreen({ kind: "list" })}
+        run={run}
+      />
+    );
+  } else if (screen.kind === "token") {
+    key = `token-${screen.item?.id ?? "new"}`;
+    body = (
+      <TokenForm
+        item={screen.item}
+        token={screen.token}
         onDone={() => setScreen({ kind: "list" })}
         run={run}
       />
@@ -219,8 +298,21 @@ function VaultContent() {
         unlocked={status.unlocked}
         codesNeedPin={status.pinTotp}
         run={run}
-        onAdd={() => setScreen(kind === "password" ? { kind: "password", item: null, password: "" } : { kind: "totp" })}
-        onEdit={(item) => void run(async () => setScreen({ kind: "password", item, password: await vault.reveal(item.id) }))}
+        onAdd={() =>
+          setScreen(
+            kind === "password"
+              ? { kind: "password", item: null, password: "" }
+              : kind === "token"
+                ? { kind: "token", item: null, token: "" }
+                : { kind: "totp" },
+          )
+        }
+        onEdit={(item) =>
+          void run(async () => {
+            const secret = await vault.reveal(item.id);
+            setScreen(item.kind === "token" ? { kind: "token", item, token: secret } : { kind: "password", item, password: secret });
+          })
+        }
       />
     );
   }
@@ -235,34 +327,29 @@ function VaultContent() {
             active={status.unlocked}
             onClick={() =>
               status.unlocked
-                ? (revealStore.set(null), setHelloDismissed(true), void vault.lock())
+                ? (revealStore.set(null), setHelloDismissed(true), lockVaultImmediately())
                 : (setHelloDismissed(false), setPrompt(() => async () => {}))
             }
           >
             {status.unlocked ? <LockSimpleOpen size={14} weight="bold" /> : <LockSimple size={14} weight="bold" />}
           </HeaderButton>
           <HeaderButton
-            label={kind === "password" ? t("Add password") : t("Add 2FA")}
-            onClick={() => setScreen(kind === "password" ? { kind: "password", item: null, password: "" } : { kind: "totp" })}
+            label={kind === "password" ? t("Add password") : kind === "token" ? t("Add API / token") : t("Add 2FA")}
+            onClick={() =>
+              setScreen(
+                kind === "password"
+                  ? { kind: "password", item: null, password: "" }
+                  : kind === "token"
+                    ? { kind: "token", item: null, token: "" }
+                    : { kind: "totp" },
+              )
+            }
           >
             <Plus size={14} weight="bold" />
           </HeaderButton>
         </HeaderActions>
       )}
-      {ready && key === "list" && status && !status.hello && helloSupported && (
-        <div className="mb-1 flex items-center gap-2 rounded-[10px] bg-fill-1 px-2.5 py-2">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-fill-2 text-label-2">
-            <Fingerprint size={14} weight="bold" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-caption font-medium text-label">{t("Windows Hello protects the vault")}</div>
-            <div className="truncate text-[9px] leading-[11px] text-label-3">
-              {t("Seal entries with face, finger or Windows PIN")}
-            </div>
-          </div>
-          <Button onClick={() => void run(() => vault.helloEnable())}>{t("Enable")}</Button>
-        </div>
-      )}
+
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={key}
@@ -282,7 +369,7 @@ function VaultContent() {
             animate={{ opacity: 1, transform: "translateY(0px)", transition: content.enter }}
             exit={{ opacity: 0, transition: content.exit }}
           >
-            <span className="flex items-center gap-1.5 rounded-full bg-elevated px-3 py-1 text-caption text-label-2 shadow-[0_6px_18px_rgb(0_0_0/0.45)]">
+            <span className="notch-panel flex items-center gap-1.5 rounded-full px-3 py-1 text-caption text-label-2 shadow-[0_6px_18px_rgb(0_0_0/0.45)]">
               <WarningCircle size={12} weight="bold" className="text-orange" />
               {notice}
             </span>
@@ -353,7 +440,7 @@ function List(props: {
   onEdit: (item: VaultItem) => void;
 }) {
   const [query, setQuery] = useState("");
-  const counts = { password: 0, totp: 0 };
+  const counts = { password: 0, totp: 0, token: 0 };
   for (const i of props.items) counts[i.kind]++;
   const q = query.trim().toLowerCase();
   const items = props.items
@@ -371,6 +458,7 @@ function List(props: {
           options={[
             { value: "password", label: <Count label={t("Passwords")} n={counts.password} /> },
             { value: "totp", label: <Count label={t("2FA")} n={counts.totp} /> },
+            { value: "token", label: <Count label={t("API")} n={counts.token} /> },
           ]}
         />
         <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] bg-fill-1 px-2 text-label-3 focus-within:bg-fill-2">
@@ -397,6 +485,13 @@ function List(props: {
               text={t("Logins stay encrypted on this PC.")}
               action={<Button icon={Plus} onClick={props.onAdd}>{t("Add password")}</Button>}
             />
+          ) : props.kind === "token" ? (
+            <Empty
+              icon={Key}
+              title={t("No API keys or tokens yet")}
+              text={t("Store API keys (with optional Base URL) or standalone tokens encrypted on this PC.")}
+              action={<Button icon={Plus} onClick={props.onAdd}>{t("Add API / token")}</Button>}
+            />
           ) : (
             <Empty
               icon={QrCode}
@@ -409,6 +504,8 @@ function List(props: {
           <div className="flex h-full items-center justify-center text-body text-label-3">{t("Nothing found")}</div>
         ) : props.kind === "password" ? (
           items.map((item, i) => <PasswordRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />)
+        ) : props.kind === "token" ? (
+          items.map((item, i) => <TokenRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />)
         ) : (
           <Codes items={items} show={showCodes} run={props.run} />
         )}
@@ -449,7 +546,9 @@ function Monogram({ name }: { name: string }) {
   );
 }
 
-function RowIcon(props: { label: string; icon: Icon; onClick: () => void; active?: boolean; danger?: boolean }) {
+type RowGlyph = React.ComponentType<{ size?: number; weight?: IconWeight; className?: string }>;
+
+function RowIcon(props: { label: string; icon: RowGlyph; onClick: () => void; active?: boolean; danger?: boolean }) {
   const I = props.icon;
   return (
     <button
@@ -509,10 +608,23 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
   };
   const [feedback, showFeedback] = useFeedback(item.id);
 
+  const [inserting, setInserting] = useState<"username" | "password" | null>(null);
+
   const copy = (field: "username" | "password") =>
     void run(async () => {
       await vault.copy(item.id, field);
       showFeedback(field === "username" ? t("Username copied") : t("Password copied · cleared in 30 s"));
+    });
+
+  const insert = (field: "username" | "password") =>
+    void run(async () => {
+      setInserting(field);
+      try {
+        await vault.insert(item.id, field);
+        showFeedback(field === "username" ? t("Username inserted") : t("Password inserted"));
+      } finally {
+        setInserting(null);
+      }
     });
 
   return (
@@ -521,7 +633,9 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
       <div className="min-w-0 flex-1">
         <div className="truncate text-body text-label">{item.name}</div>
         <div className="truncate text-caption text-label-3">
-          {feedback ? (
+          {inserting ? (
+            <span className="text-label-2">{inserting === "username" ? t("Inserting username…") : t("Inserting password…")}</span>
+          ) : feedback ? (
             <Copied text={feedback} />
           ) : shown !== null ? (
             <span className="tabular tracking-wide text-label select-text">{shown}</span>
@@ -531,16 +645,84 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-        {item.username && <RowIcon label={t("Copy username")} icon={VaultUserIcon as unknown as Icon} onClick={() => copy("username")} />}
+        {item.username && <RowIcon label={t("Insert username")} icon={VaultInsertUserIcon} onClick={() => insert("username")} />}
+        {item.username && <RowIcon label={t("Copy username")} icon={VaultUserIcon} onClick={() => copy("username")} />}
         <RowIcon
           label={shown !== null ? t("Hide") : t("Show")}
-          icon={(shown !== null ? VaultEyeSlashIcon : VaultEyeIcon) as unknown as Icon}
+          icon={shown !== null ? VaultEyeSlashIcon : VaultEyeIcon}
           active={shown !== null}
           onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
         />
-        <RowIcon label={t("Edit")} icon={VaultEditIcon as unknown as Icon} onClick={props.onEdit} />
+        <RowIcon label={t("Edit")} icon={VaultEditIcon} onClick={props.onEdit} />
+        <RowIcon label={t("Copy password")} icon={VaultKeyIcon} onClick={() => copy("password")} />
       </div>
-      <RowIcon label={t("Copy password")} icon={VaultKeyIcon as unknown as Icon} onClick={() => copy("password")} />
+      <RowIcon label={t("Insert password")} icon={VaultInsertPassIcon} active={inserting === "password"} onClick={() => insert("password")} />
+    </Row>
+  );
+}
+
+function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promise<void>) => Promise<void>; onEdit: () => void }) {
+  const { item, run } = props;
+  const revealed = revealStore.use();
+  const shown = revealed?.id === item.id ? revealed.password : null;
+  const setShown = (val: string | null) => {
+    window.clearTimeout(revealTimer);
+    revealStore.set(val === null ? null : { id: item.id, password: val });
+    if (val !== null) revealTimer = window.setTimeout(() => revealStore.set(null), REVEAL_MS);
+  };
+  const [feedback, showFeedback] = useFeedback(item.id);
+  const [inserting, setInserting] = useState<"username" | "password" | null>(null);
+  const hasUrl = !!item.username;
+
+  const copy = (field: "username" | "password") =>
+    void run(async () => {
+      await vault.copy(item.id, field);
+      showFeedback(field === "username" ? t("Base URL copied") : t("Key copied · cleared in 30 s"));
+    });
+
+  const insert = (field: "username" | "password") =>
+    void run(async () => {
+      setInserting(field);
+      try {
+        await vault.insert(item.id, field);
+        showFeedback(field === "username" ? t("Base URL inserted") : t("Key inserted"));
+      } finally {
+        setInserting(null);
+      }
+    });
+
+  return (
+    <Row index={props.index}>
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-fill-2 text-[9px] font-bold tracking-tight text-label-2 uppercase">
+        {hasUrl ? "API" : "TOK"}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-body text-label">{item.name}</div>
+        <div className="truncate text-caption text-label-3">
+          {inserting ? (
+            <span className="text-label-2">{inserting === "username" ? t("Inserting URL…") : t("Inserting key…")}</span>
+          ) : feedback ? (
+            <Copied text={feedback} />
+          ) : shown !== null ? (
+            <span className="tabular tracking-wide text-label select-text">{shown}</span>
+          ) : (
+            item.username || t("Token only")
+          )}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+        {hasUrl && <RowIcon label={t("Insert Base URL")} icon={VaultInsertUserIcon} onClick={() => insert("username")} />}
+        {hasUrl && <RowIcon label={t("Copy Base URL")} icon={VaultUserIcon} onClick={() => copy("username")} />}
+        <RowIcon
+          label={shown !== null ? t("Hide") : t("Show")}
+          icon={shown !== null ? VaultEyeSlashIcon : VaultEyeIcon}
+          active={shown !== null}
+          onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
+        />
+        <RowIcon label={t("Edit")} icon={VaultEditIcon} onClick={props.onEdit} />
+        <RowIcon label={t("Copy key / token")} icon={VaultKeyIcon} onClick={() => copy("password")} />
+      </div>
+      <RowIcon label={t("Insert key / token")} icon={VaultInsertPassIcon} active={inserting === "password"} onClick={() => insert("password")} />
     </Row>
   );
 }

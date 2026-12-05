@@ -7,7 +7,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration as StdDuration;
+use std::sync::Mutex;
+use std::time::{Duration as StdDuration, Instant};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use futures_util::{SinkExt, StreamExt};
@@ -24,6 +25,8 @@ static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 const INPUT_VOLUME_METERS: i64 = 1 << 16;
 static METERS_ON: AtomicBool = AtomicBool::new(false);
 static METERS_STARTED: AtomicBool = AtomicBool::new(false);
+/// Last time we started OBS, so two quick clicks cannot spawn two instances.
+static LAUNCH_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -75,8 +78,54 @@ fn obs_running() -> bool {
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
     sys.processes().values().any(|process| {
         let name = process.name().to_string_lossy().to_ascii_lowercase();
-        name == "obs64.exe" || name == "obs32.exe" || name == "obs.exe"
+        name == "obs64.exe" || name == "obs32.exe" || name == "obs.exe" || name == "obs64" || name == "obs32" || name == "obs"
     })
+}
+
+/// OBS needs a few seconds to unpack before its process appears. Treat that
+/// window as "already launching" instead of starting a second copy.
+fn recently_launched() -> bool {
+    let mut at = LAUNCH_AT.lock().unwrap();
+    match *at {
+        Some(time) if time.elapsed() < StdDuration::from_secs(20) => true,
+        Some(_) => {
+            *at = None;
+            false
+        }
+        None => false,
+    }
+}
+
+fn mark_launched() {
+    *LAUNCH_AT.lock().unwrap() = Some(Instant::now());
+}
+
+/// OBS 32 writes a zero-byte file under `obs-studio\.sentinel` on startup and
+/// removes it on a clean exit. Any leftovers make the next launch stop at the
+/// "Crash Detected / Safe Mode" dialog, which ignores `--disable-shutdown-check`
+/// in 32.x. WinZal only calls this when no OBS is running, so the files are stale.
+fn clear_crash_marker() {
+    let Some(appdata) = std::env::var_os("APPDATA") else { return };
+    let dir = PathBuf::from(appdata).join("obs-studio").join(".sentinel");
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let _ = std::fs::remove_file(entry.path());
+    }
+}
+
+/// Start OBS the same way its Start Menu shortcut does. The shutdown check is
+/// cleared first so the notch never opens OBS into the Safe Mode prompt; OBS
+/// still loads its normal profile and plugins.
+fn launch_obs(exe: &PathBuf) -> Result<(), String> {
+    let dir = exe.parent().ok_or("OBS Studio was not found")?;
+    clear_crash_marker();
+    Command::new(exe)
+        .arg("--disable-shutdown-check")
+        .current_dir(dir)
+        .spawn()
+        .map_err(|e| format!("Could not open OBS: {e}"))?;
+    mark_launched();
+    Ok(())
 }
 
 fn standard_exe(path: &str) -> Option<PathBuf> {
@@ -375,16 +424,11 @@ pub async fn obs_resume() -> Result<(), String> {
 
 #[tauri::command]
 pub fn obs_show() -> Result<(), String> {
-    if obs_running() {
+    if obs_running() || recently_launched() {
         return Ok(());
     }
     let exe = find_exe().ok_or("OBS Studio was not found")?;
-    let dir = exe.parent().ok_or("OBS Studio was not found")?;
-    Command::new(&exe)
-        .current_dir(dir)
-        .spawn()
-        .map_err(|e| format!("Could not open OBS: {e}"))?;
-    Ok(())
+    launch_obs(&exe)
 }
 
 /// Turn the OBS WebSocket server on while OBS is closed, then open OBS.
@@ -394,6 +438,9 @@ pub fn obs_prepare() -> Result<String, String> {
     if obs_running() {
         return Err("OBS is running. Enable Tools → WebSocket Server Settings → Enable WebSocket server, then try again.".into());
     }
+    if recently_launched() {
+        return Ok("OBS is starting…".into());
+    }
     let path = config_path().ok_or("OBS WebSocket config not found")?;
     let text = std::fs::read_to_string(&path).map_err(|e| format!("OBS config: {e}"))?;
     let mut value: Value = serde_json::from_str(&text).map_err(|e| format!("OBS config: {e}"))?;
@@ -401,10 +448,6 @@ pub fn obs_prepare() -> Result<String, String> {
     std::fs::write(&path, serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?)
         .map_err(|e| format!("OBS config: {e}"))?;
     let exe = find_exe().ok_or("OBS Studio was not found")?;
-    let dir = exe.parent().ok_or("OBS Studio was not found")?;
-    Command::new(&exe)
-        .current_dir(dir)
-        .spawn()
-        .map_err(|e| format!("WebSocket enabled, but OBS did not open: {e}"))?;
+    launch_obs(&exe)?;
     Ok("OBS WebSocket enabled. OBS is starting…".into())
 }
