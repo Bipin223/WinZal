@@ -1,5 +1,20 @@
 [
   {
+    "version": "2.2.6",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Eliminated open/close window-resize flash and jitter by keeping the transparent notch window at a fixed height"
+      },
+      {
+        "en": "Removed 2px NotchShape snap stepping for smooth spring settles"
+      },
+      {
+        "en": "Restored unified Power capsule, compact Now Playing mixer + lyric sync dropdown, and Liquid Glass Shelf & Clipboard cards"
+      }
+    ]
+  },
+  {
     "version": "2.2.5",
     "date": "2026-12-06",
     "items": [

@@ -60,7 +60,6 @@ const MEMORY_LOW_AFTER_MS = 60_000;
 /** Long idle: wake once in a while only to let the renderer release pages again. */
 const MEMORY_LOW_REPEAT_MS = 5 * 60_000;
 /** Compact the transparent window while closed; the open panel needs the full height. */
-const CLOSED_WINDOW_HEIGHT = 120;
 const OPEN_WINDOW_HEIGHT = 560;
 
 export function Notch() {
@@ -447,15 +446,12 @@ export function Notch() {
   // A 1260×560 transparent always-on-top window is far more compositor work
   // than the closed pill. Keep only the top 120 px while closed and expand for
   // the open panel.
+  // Keep the transparent click-through window at a fixed height (like L4-Notchbar)
+  // so opening/closing never triggers Win32 WM_SIZE / WebView2 swapchain reallocation jitter.
   useEffect(() => {
     if (!isNative) return;
-    if (status !== "closed") {
-      setNotchHeight(OPEN_WINDOW_HEIGHT);
-      return;
-    }
-    const id = window.setTimeout(() => setNotchHeight(CLOSED_WINDOW_HEIGHT), 450);
-    return () => window.clearTimeout(id);
-  }, [status]);
+    setNotchHeight(OPEN_WINDOW_HEIGHT);
+  }, []);
 
   // After a minute closed, let WebView2 lower its memory target; the first
   // hover/peek restores normal before the notch opens, so paging stays hidden.
