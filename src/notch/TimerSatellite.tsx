@@ -14,6 +14,7 @@ export function TimerSatellite({
   floating,
   onOpen,
   shift = 0,
+  center,
   liquid = false,
 }: {
   show: boolean;
@@ -21,6 +22,8 @@ export function TimerSatellite({
   onOpen?: () => void;
   /** Extra px to the right when the activity switch occupies the first slot. */
   shift?: number;
+  /** Resting closed-pill centre; keeps the satellite still while the notch springs. */
+  center: number;
   liquid?: boolean;
 }) {
   const s = timer.use();
@@ -70,10 +73,7 @@ export function TimerSatellite({
           style={{
             position: "absolute",
             left: "calc(100% + 10px)",
-            top: 0,
-            bottom: 0,
-            marginTop: "auto",
-            marginBottom: "auto",
+            top: center - 16,
             transformOrigin: "0% 50%",
             color: tint,
             boxShadow: floating ? "0 10px 24px -8px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.3)" : undefined,

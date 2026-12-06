@@ -23,7 +23,7 @@ export function useRecording() {
  * Right-end recording chip: blinking red dot + elapsed time. It is part of the
  * closed pill, so it appears and disappears with the notch shape's spring.
  */
-export function RecordingBadge({ since, className = "" }: { since: number | null; className?: string }) {
+export function RecordingBadge({ since, top, className = "" }: { since: number | null; top?: number; className?: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     setNow(Date.now());
@@ -39,6 +39,7 @@ export function RecordingBadge({ since, className = "" }: { since: number | null
       initial={{ opacity: 0, scale: 0.9, x: 5 }}
       animate={{ opacity: 1, scale: 1, x: 0, transition: springs.snappy }}
       exit={{ opacity: 0, scale: 0.9, x: 5, transition: { duration: 0.12 } }}
+      style={top !== undefined ? { top } : undefined}
     >
       <span
         className="rec-dot size-[6px] shrink-0 rounded-full"

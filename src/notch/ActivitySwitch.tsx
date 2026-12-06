@@ -18,12 +18,15 @@ export function ActivitySwitch({
   kind,
   onSwitch,
   floating,
+  center,
   liquid = false,
 }: {
   show: boolean;
   kind: "music" | "call" | null;
   onSwitch: () => void;
   floating: boolean;
+  /** Resting closed-pill centre; keeps the switch still while the notch springs. */
+  center: number;
   liquid?: boolean;
 }) {
   const np = useNowPlaying();
@@ -52,10 +55,7 @@ export function ActivitySwitch({
           className="pressable pointer-events-auto absolute flex size-8 items-center justify-center rounded-full text-label"
           style={{
             left: "calc(100% + 10px)",
-            top: 0,
-            bottom: 0,
-            marginTop: "auto",
-            marginBottom: "auto",
+            top: center - 16,
             transformOrigin: "0% 50%",
             boxShadow: floating ? "0 10px 24px -8px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.3)" : undefined,
           }}
