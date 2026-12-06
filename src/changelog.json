@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2.8",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Fixed the notch open/close flash: the panel now enters with the original L4 fade, slide and blur and stays clipped through the close, so no blank black card or empty shell appears"
+      },
+      {
+        "en": "Kept the closed clock and satellites anchored while the shape springs, so they no longer shift during open/close"
+      }
+    ]
+  },
+  {
     "version": "2.2.7",
     "date": "2026-12-06",
     "items": [
