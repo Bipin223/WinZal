@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useAnimationFrame, useMotionValue, useTransform } from "motion/react";
-import { ArrowUpRight, CaretDown, Headphones, MusicNoteSimple, SpeakerHigh, Waveform } from "@phosphor-icons/react";
+import { ArrowUpRight, Headphones, MusicNoteSimple, SpeakerHigh, Waveform } from "@phosphor-icons/react";
 import { BluetoothOnIcon, MediaNextIcon, MediaPauseIcon, MediaPlayIcon, MediaPrevIcon } from "../../ui/glyphs";
 import { IdleRecordIcon } from "../../ui/glyphs";
 import { artwork as artworkSwap, content, springs } from "../../design/motion";
@@ -31,6 +31,14 @@ export function NowPlayingView() {
   const appearance = settings.use().appearance;
   const mix = useMixer();
   const [mixerOpen, setMixerOpen] = useState(false);
+  const outHoldTimer = useRef<number | null>(null);
+  const outHeld = useRef(false);
+  const stopOutHold = () => {
+    if (outHoldTimer.current !== null) {
+      window.clearTimeout(outHoldTimer.current);
+      outHoldTimer.current = null;
+    }
+  };
   const f = flyout.use();
   const sessionsOpen = f.kind === "sessions";
   const outputOpen = f.kind === "output";
@@ -92,26 +100,6 @@ export function NowPlayingView() {
             ) : (
               <LyricEqualizer style={appearance.lyricsVisualizerStyle} playing={np.isPlaying} />
             ))}
-          <button
-            type="button"
-            data-flyout-toggle
-            aria-expanded={sessionsOpen}
-            onClick={(e) => {
-              e.stopPropagation();
-              setMixerOpen(false);
-              toggleFlyout("sessions");
-            }}
-            aria-label={t("Audio sessions")}
-            className="pressable relative z-10 flex size-6 shrink-0 items-center justify-center rounded-[7px] text-label-3 hover:text-label"
-          >
-            <motion.span
-              className="flex"
-              animate={{ transform: sessionsOpen ? "rotate(180deg)" : "rotate(0deg)" }}
-              transition={springs.snappy}
-            >
-              <CaretDown size={11} weight="bold" />
-            </motion.span>
-          </button>
         </div>
       </div>
       <>
@@ -123,16 +111,34 @@ export function NowPlayingView() {
               <button
                 type="button"
                 data-flyout-toggle
-                onClick={() => {
-                  setMixerOpen(false);
-                  void loadOutputs();
-                  toggleFlyout("output");
+                aria-expanded={sessionsOpen || outputOpen}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  outHeld.current = false;
+                  stopOutHold();
+                  outHoldTimer.current = window.setTimeout(() => {
+                    outHoldTimer.current = null;
+                    outHeld.current = true;
+                    setMixerOpen(false);
+                    void loadOutputs();
+                    toggleFlyout("output");
+                  }, 220);
                 }}
-                aria-expanded={outputOpen}
-                aria-label={t("Audio output")}
-                title={t("Audio output")}
+                onPointerUp={stopOutHold}
+                onPointerLeave={stopOutHold}
+                onPointerCancel={stopOutHold}
+                onClick={() => {
+                  if (outHeld.current) {
+                    outHeld.current = false;
+                    return;
+                  }
+                  setMixerOpen(false);
+                  toggleFlyout("sessions");
+                }}
+                title={t("Audio sessions · Hold for audio output")}
+                aria-label={t("Audio sessions · Hold for audio output")}
                 className={`pressable pressable-fill flex size-7 items-center justify-center rounded-full transition-colors duration-150 ${
-                  outputOpen ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"
+                  sessionsOpen || outputOpen ? "bg-fill-2 text-label" : "text-label-3 hover:text-label-2"
                 }`}
               >
                 <OutIcon size={13} weight={currentOutput?.kind === "bluetooth" ? "bold" : "fill"} />
