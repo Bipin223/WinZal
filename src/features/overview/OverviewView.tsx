@@ -24,6 +24,7 @@ import { BatteryMeter } from "../../ui/BatteryMeter";
 import { IdleRecordIcon } from "../../ui/glyphs";
 import { ProfileAvatar } from "../profile/Avatar";
 import { useProfile } from "../profile/store";
+import { RedactedInline } from "../../ui/controls";
 import { useBatteryStatus } from "./battery";
 import { systemControls } from "../../platform/services";
 
@@ -109,6 +110,7 @@ function BatteryIndicator() {
 function Header() {
   const now = useMinute();
   const s = settings.use();
+  const presenting = usePresenting();
   const p = s.profile;
   const profile = useProfile(p);
   const forecast = useForecast();
@@ -137,19 +139,23 @@ function Header() {
             />
             {period && appearance.clockShowPeriod && <span className="text-title tracking-normal text-label-3">{period}</span>}
           </div>
-          {p?.show !== false && (p?.showPhoto !== false || p?.showName !== false) && (
+          {p?.show !== false && (presenting || p?.showPhoto !== false || p?.showName !== false) && (
             <>
               <span aria-hidden className="h-6 w-px shrink-0 bg-separator" />
-              <span className="flex min-w-0 items-center gap-1.5">
-                {p?.showPhoto !== false && (
-                  <ProfileAvatar photo={profile.photo} name={profile.name} size={30} />
-                )}
-                {p?.showName !== false && (
-                  <span className="whitespace-nowrap text-[13px] font-semibold tracking-[-0.015em] text-label">
-                    {profile.name}
-                  </span>
-                )}
-              </span>
+              {presenting ? (
+                <RedactedInline width={104} />
+              ) : (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {p?.showPhoto !== false && (
+                    <ProfileAvatar photo={profile.photo} name={profile.name} size={30} />
+                  )}
+                  {p?.showName !== false && (
+                    <span className="whitespace-nowrap text-[13px] font-semibold tracking-[-0.015em] text-label">
+                      {profile.name}
+                    </span>
+                  )}
+                </span>
+              )}
             </>
           )}
         </div>
@@ -182,8 +188,14 @@ function Header() {
             <motion.div key="s" className="h-[22px] w-16 rounded-[6px] bg-fill-1" exit={{ opacity: 0, transition: content.exit }} />
           )}
         </AnimatePresence>
-        <div className="mt-1 max-w-[220px] truncate text-footnote text-label-3">
-          {place ? `${place.name}${weather ? ` · ${weather.text}` : ""}` : t("Detecting location …")}
+        <div className="mt-1 flex max-w-[220px] justify-end text-footnote text-label-3">
+          {presenting ? (
+            <RedactedInline width={96} className="mt-0.5" />
+          ) : place ? (
+            <span className="truncate">{`${place.name}${weather ? ` · ${weather.text}` : ""}`}</span>
+          ) : (
+            t("Detecting location …")
+          )}
         </div>
       </button>
     </div>

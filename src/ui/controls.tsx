@@ -274,6 +274,18 @@ export function Redacted({ lines = 2, className = "" }: { lines?: number; classN
   );
 }
 
+/** One inline bar for short hidden values, e.g. a name or place. */
+export function RedactedInline({ width = 96, className = "" }: { width?: number; className?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={t("Hidden")}
+      className={`inline-block h-2 rounded-full bg-fill-2 align-middle ${className}`}
+      style={{ width }}
+    />
+  );
+}
+
 /** Slider. Drags via pointer capture; arrow keys ±step. */
 export function Slider(props: {
   value: number;
