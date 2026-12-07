@@ -16,9 +16,11 @@ import { useSecond } from "../../lib/useSecond";
 type Appearance = Settings["appearance"];
 
 export const ACCENTS = ["auto", "#0a84ff", "#30d158", "#ffd60a", "#ff9f0a", "#ff453a", "#bf5af2", "#ffffff"];
+export const BUTTON_COLORS = ["default", "#0a84ff", "#bf5af2", "#ff453a", "#ff9f0a", "#ffd60a", "#ffffff"];
 const CLOCK_ACCENTS = ["#ff453a", "#ff9f0a", "#ffd60a", "#30d158", "#0a84ff", "#bf5af2", "#ffffff"];
 const DEFAULTS: Appearance = {
   accent: "auto",
+  buttonColor: "default",
   material: "solid",
   liquidIntensity: 56,
   liquidDynamic: true,
@@ -64,6 +66,7 @@ const DEFAULTS: Appearance = {
   lyricsGlowStyle: "wave",
   lyricsAnimation: "word",
   lyricsKeepRevealed: false,
+  lyricsFillColor: "white",
   gpuAcceleration: false,
   gpuPreference: "auto",
 };
@@ -384,6 +387,9 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
       <Section label={t("Accent")}>
         <Swatches value={a.accent} colors={ACCENTS} onChange={(accent) => set({ accent })} />
       </Section>
+      <Section label={t("Button color")}>
+        <Swatches value={a.buttonColor} colors={BUTTON_COLORS} onChange={(buttonColor) => set({ buttonColor })} />
+      </Section>
       {extra}
       <button
         onClick={() =>
@@ -510,7 +516,9 @@ export function Swatches({ value, colors, onChange }: { value: string; colors: s
               background:
                 color === "auto"
                   ? "conic-gradient(#ff453a, #ffd60a, #30d158, #0a84ff, #bf5af2, #ff453a)"
-                  : color,
+                  : color === "default"
+                    ? "var(--color-green)"
+                    : color,
             }}
           >
             {active && <SelectedDot size={5} className="absolute inset-0 m-auto ring-1 ring-white/80" />}

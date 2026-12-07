@@ -286,6 +286,17 @@ export function MusicSettings() {
                 ))}
               </div>
             </div>
+            <Row label={t("Lyric color")}>
+              <Segmented
+                id="lyrics-fill-color"
+                value={a.lyricsFillColor ?? "white"}
+                onChange={(lyricsFillColor) => set({ lyricsFillColor: lyricsFillColor as "white" | "accent" })}
+                options={[
+                  { value: "white", label: t("White") },
+                  { value: "accent", label: t("Album accent") },
+                ]}
+              />
+            </Row>
             {a.lyricsAnimation === "spark" && (
               <Row label={t("Keep sung words visible")}>
                 <Switch

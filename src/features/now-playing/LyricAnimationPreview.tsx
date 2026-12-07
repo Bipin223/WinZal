@@ -20,7 +20,10 @@ export function LyricAnimationPreview({
   const sample = "When you light the candle";
   if (animation === "word") {
     return (
-      <div className="flex h-full items-center justify-center px-1 text-[9px] font-semibold whitespace-nowrap text-white">
+      <div
+        data-lyric-color={fillColor}
+        className="lyr-color-root flex h-full items-center justify-center px-1 text-[9px] font-semibold whitespace-nowrap text-white"
+      >
         {sample.split(" ").map((word, i, all) => (
           <span key={i} className="anim-word inline-block" style={{ animationDelay: `${i * 0.12}s` }}>
             {word}
@@ -30,15 +33,21 @@ export function LyricAnimationPreview({
       </div>
     );
   }
-  if (animation === "apple" || animation === "swipe") {
+  if (animation === "swipe") {
     return (
-      <div className="flex h-full items-center justify-center overflow-hidden px-1 text-[9px] font-semibold whitespace-nowrap text-white">
+      <div
+        data-lyric-color={fillColor}
+        className="lyr-color-root flex h-full items-center justify-center overflow-hidden px-1 text-[9px] font-semibold whitespace-nowrap text-white"
+      >
         <span className="anim-apple inline-block">light the candle</span>
       </div>
     );
   }
   return (
-    <div className="flex h-full items-center justify-center overflow-hidden px-1 text-[9px] font-semibold whitespace-nowrap text-white">
+    <div
+      data-lyric-color={fillColor}
+      className="lyr-color-root flex h-full items-center justify-center overflow-hidden px-1 text-[9px] font-semibold whitespace-nowrap text-white"
+    >
       <LyricEffect
         animation={animation}
         text="light the candle"

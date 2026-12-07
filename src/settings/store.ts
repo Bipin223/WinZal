@@ -100,6 +100,8 @@ export interface Settings {
   vaultLockAfter: number;
   appearance: {
     accent: string;
+    /** Color for toggle switches and active control indicators (defaults to iOS green). */
+    buttonColor: string;
     material: "solid" | "dark" | "glass" | "liquid";
     /** Liquid glass body opacity, 0-100. Dynamic mode shifts it a little. */
     liquidIntensity: number;
@@ -269,6 +271,7 @@ const defaults: Settings = {
   privacyDots: true,
   appearance: {
     accent: "auto",
+    buttonColor: "default",
     material: "solid",
     liquidIntensity: 56,
     liquidDynamic: true,
@@ -404,7 +407,7 @@ settings.set((s) => {
       // supplies the new effects.
       lyricsAnimation: (() => {
         const stored = (s.appearance as { lyricsAnimation?: string } | undefined)?.lyricsAnimation;
-        const valid: LyricAnimation[] = ["word", "apple", "fill", "glitch", "liquid", "spot", "spark", "orbit", "ambient"];
+        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "continuous-fill", "glitch", "liquid", "spot", "spark", "orbit", "ambient"];
         if (stored === "focus" || stored === "stripe" || stored === "warp") return "spot";
         if (stored === "sway" || stored === "float") return "ambient";
         if (stored === "irid") return "fill";
@@ -412,6 +415,7 @@ settings.set((s) => {
         return valid.includes(stored as LyricAnimation) ? (stored as LyricAnimation) : "word";
       })(),
       lyricsKeepRevealed: s.appearance?.lyricsKeepRevealed === true,
+      lyricsFillColor: s.appearance?.lyricsFillColor === "accent" ? "accent" : "white",
       // Old Default / Large / Small / Big / Biggest become one continuous size.
       lyricsTextSize: (() => {
         const legacy = s.appearance as { lyricsTextSize?: number; lyricsSize?: string } | undefined;
@@ -496,6 +500,7 @@ settings.set((s) => {
       })(),
       // The experimental RGB accent was removed; fall back to auto.
       accent: s.appearance?.accent === "rgb" ? defaults.appearance.accent : s.appearance?.accent ?? defaults.appearance.accent,
+      buttonColor: typeof s.appearance?.buttonColor === "string" && (s.appearance.buttonColor === "default" || /^#[0-9a-f]{6}$/i.test(s.appearance.buttonColor)) ? (s.appearance.buttonColor.toLowerCase() === "#30d158" ? "default" : s.appearance.buttonColor) : defaults.appearance.buttonColor,
       // Extra width is additive air now: 0 auto-fits exactly, and negative
       // values from the old fixed-width slider become 0 instead of clipping.
       islandWidth: (() => {

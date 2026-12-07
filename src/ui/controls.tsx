@@ -68,10 +68,11 @@ export function Switch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`pressable relative h-[18px] w-[30px] shrink-0 rounded-full outline-none transition-colors duration-200 focus:outline-none ${checked ? "bg-green" : "bg-fill-3"}`}
+      className={`pressable relative h-[18px] w-[30px] shrink-0 rounded-full outline-none transition-colors duration-200 focus:outline-none ${checked ? "bg-[var(--button-color,var(--color-green))]" : "bg-fill-3"}`}
     >
       <motion.span
-        className="absolute top-[2px] left-[2px] size-[14px] rounded-full bg-white shadow-sm"
+        className="absolute top-[2px] left-[2px] size-[14px] rounded-full shadow-sm"
+        style={{ backgroundColor: checked ? "var(--button-knob, #ffffff)" : "#ffffff" }}
         initial={false}
         animate={{
           transform: checked ? "translateX(12px)" : "translateX(0px)",

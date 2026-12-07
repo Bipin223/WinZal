@@ -774,6 +774,73 @@ body {
     transparent calc(var(--lead, 0) * 100% + 24px)
   );
 }
+/* Authentic Apple Music Sing: buttery 18% feathered luminous sweep + gentle -1.1px lift.
+   Starts 100% dim at --am-p = 0 (calc * 118% - 18%) so the first character is never previewed. */
+.lab-am-word {
+  display: inline-block;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0.2px rgb(255 255 255 / 0.14);
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.99) 0%,
+    rgba(255, 255, 255, 0.99) calc(var(--am-p, 0) * 118% - 18%),
+    rgba(255, 255, 255, 0.32) calc(var(--am-p, 0) * 118%),
+    rgba(255, 255, 255, 0.32) 100%
+  );
+  transform: translateY(calc(var(--am-lift, 0) * -1.1px));
+}
+.lab-am-word.am-hot {
+  filter: drop-shadow(0 0 calc(0.5px + var(--am-glow, 0) * 8px) rgba(255, 255, 255, calc(0.18 + var(--am-glow, 0) * 0.45)));
+  will-change: transform, filter;
+}
+[data-lyric-color="accent"] .lab-am-word {
+  -webkit-text-stroke: 0.2px color-mix(in srgb, var(--accent) 22%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 86%, #ffffff) 0%,
+    color-mix(in srgb, var(--accent) 86%, #ffffff) calc(var(--am-p, 0) * 118% - 18%),
+    color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.28)) calc(var(--am-p, 0) * 118%),
+    color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.28)) 100%
+  );
+}
+[data-lyric-color="accent"] .lab-am-word.am-hot {
+  filter: drop-shadow(0 0 calc(0.5px + var(--am-glow, 0) * 9px) color-mix(in srgb, var(--accent) 72%, transparent));
+}
+
+/* Global Lyric Color (White vs. Album Accent) + bold crisp fullness across all animations (Liquid untouched). */
+.lyr-color-root .lab-base,
+.lyr-color-root .anim-word,
+.lyr-color-root .anim-apple {
+  -webkit-font-smoothing: antialiased;
+  text-shadow: 0 0 1px currentColor;
+}
+[data-lyric-color="white"] .lab-w.revealed .lab-base,
+[data-lyric-color="white"] .lab-w.focus .lab-base {
+  color: #ffffff;
+  text-shadow: 0 0 4px rgb(255 255 255 / 0.36), 0 0 10px rgb(255 255 255 / 0.22);
+}
+[data-lyric-color="white"] .lab-sp {
+  background: #ffffff;
+  box-shadow: 0 0 8px rgb(255 255 255 / 0.85);
+}
+[data-lyric-color="accent"].lyr-color-root {
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+}
+[data-lyric-color="accent"] .lab-w.revealed .lab-base {
+  color: color-mix(in srgb, var(--accent) 82%, #ffffff);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 36%, transparent);
+}
+[data-lyric-color="accent"] .lab-w.focus .lab-base {
+  color: color-mix(in srgb, var(--accent) 90%, #ffffff);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+[data-lyric-color="accent"] .anim-word,
+[data-lyric-color="accent"] .anim-apple {
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--accent) 42%, transparent);
+}
 
 .wz-glass-ctrl {
   background: rgb(16 17 22 / 0.64);

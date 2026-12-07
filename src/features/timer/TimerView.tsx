@@ -60,7 +60,7 @@ function FinishedView() {
       </div>
       <div className="flex items-center gap-4">
         <motion.span
-          className="tabular text-[40px] leading-none font-semibold tracking-[-0.03em]"
+          className="tabular text-[40px] leading-none font-bold tracking-[-0.03em]"
           style={{ color: tint }}
           animate={{ opacity: ring ? [1, 0.45] : 1 }}
           transition={ring ? pulse : content.enter}
@@ -178,7 +178,7 @@ function SetupView() {
         <span
           ref={clockRef}
           title={editable ? t("Scroll: ±1 min, Shift: ±5 min") : undefined}
-          className="tabular text-[40px] leading-none font-semibold tracking-[-0.03em]"
+          className="tabular text-[40px] leading-none font-bold tracking-[-0.03em]"
           style={{ color: tint }}
         >
           {formatClock(remaining)}

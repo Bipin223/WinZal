@@ -71,44 +71,34 @@ function ToggleTile(props: {
   const Off = props.offIcon;
   const size = props.iconSize ?? 17;
   const swap = props.straight ? 0 : props.active ? -30 : 30;
-  const [holdProgress, setHoldProgress] = useState(0);
   const holdTimer = useRef<number | undefined>(undefined);
-  const holdFrame = useRef<number | undefined>(undefined);
+  const holdActive = useRef(false);
   const holdFired = useRef(false);
   const holdOrigin = useRef({ x: 0, y: 0 });
 
   useEffect(
     () => () => {
       window.clearTimeout(holdTimer.current);
-      cancelAnimationFrame(holdFrame.current ?? 0);
     },
     [],
   );
 
   const stopHold = () => {
     window.clearTimeout(holdTimer.current);
-    cancelAnimationFrame(holdFrame.current ?? 0);
-    setHoldProgress(0);
+    holdActive.current = false;
   };
 
   const startHold = (e: React.PointerEvent) => {
     if (!props.onHold || e.button !== 0) return;
     stopHold();
     holdFired.current = false;
+    holdActive.current = true;
     holdOrigin.current = { x: e.screenX, y: e.screenY };
     const holdMs = Math.max(1, props.holdMs ?? 420);
-    const began = performance.now();
-    const tick = () => {
-      const progress = Math.min(1, (performance.now() - began) / holdMs);
-      setHoldProgress(progress);
-      if (progress < 1) holdFrame.current = requestAnimationFrame(tick);
-    };
-    holdFrame.current = requestAnimationFrame(tick);
     holdTimer.current = window.setTimeout(() => {
       holdFired.current = true;
-      setHoldProgress(1);
+      holdActive.current = false;
       props.onHold?.();
-      window.setTimeout(() => setHoldProgress(0), 160);
       // Keep the guard until the pointer is actually released. A fixed timer
       // expired while the button was still held, so a long press released later
       // fired a normal click (turning Wi-Fi/Bluetooth off).
@@ -125,7 +115,7 @@ function ToggleTile(props: {
   };
 
   const moveHold = (e: React.PointerEvent) => {
-    if (!props.onHold || holdProgress === 0) return;
+    if (!props.onHold || !holdActive.current) return;
     if (Math.hypot(e.screenX - holdOrigin.current.x, e.screenY - holdOrigin.current.y) > 8) stopHold();
   };
 
@@ -161,25 +151,9 @@ function ToggleTile(props: {
           className={`relative flex size-6 shrink-0 items-center justify-center rounded-full ${
             props.bareIcon ? "" : props.active ? props.activeIconBgClass ?? "bg-on-label/10" : "bg-fill-2"
           }`}
-          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -18, scale: holdProgress > 0 ? 1.14 : props.active ? 1.06 : 1 }}
+          animate={{ rotate: props.straight ? 0 : props.active ? 0 : -18, scale: props.active ? 1.06 : 1 }}
           transition={springs.peek}
         >
-          {holdProgress > 0 && (
-            <svg aria-hidden viewBox="0 0 30 30" className="pointer-events-none absolute -inset-[3px] size-[30px] -rotate-90">
-              <circle cx="15" cy="15" r="13" fill="none" stroke="currentColor" strokeWidth="1.6" opacity="0.22" />
-              <circle
-                cx="15"
-                cy="15"
-                r="13"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 13}
-                strokeDashoffset={2 * Math.PI * 13 * (1 - holdProgress)}
-              />
-            </svg>
-          )}
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
               key={props.glyphKey ?? (props.active ? "on" : "off")}
@@ -359,7 +333,6 @@ function PowerTile() {
   const mode: PowerMode = energy?.scheme ?? "balanced";
   const plugged = energy?.plugged ?? true;
   const batterySaver = energy?.batterySaver ?? false;
-  const customSupported = energy?.custom ?? false;
   const highAvailable = plugged && !batterySaver;
   const look = (m: PowerMode) => {
     switch (m) {
@@ -374,7 +347,7 @@ function PowerTile() {
     }
   };
   const current = look(mode);
-  const modes: PowerMode[] = ["saver", "balanced", ...(highAvailable ? (["max"] as PowerMode[]) : []), ...(highAvailable && customSupported ? (["custom"] as PowerMode[]) : [])];
+  const modes: PowerMode[] = ["saver", "balanced", ...(highAvailable ? (["max", "custom"] as PowerMode[]) : [])];
   const options = modes.map((m) => ({ mode: m, ...look(m) }));
   const activeIndex = options.findIndex((option) => option.mode === mode);
   const next = options[(Math.max(0, activeIndex) + 1) % options.length] ?? options[0];

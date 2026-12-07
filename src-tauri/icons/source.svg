@@ -8,11 +8,9 @@
       <stop offset="0" stop-color="#ffffff"/>
       <stop offset="1" stop-color="#d1d1d6"/>
     </linearGradient>
-    <mask id="cut">
-      <rect width="1024" height="1024" fill="#fff"/>
-      <path d="M374 290 H650 V302 C640.1 302 632 310.1 632 320 V346 C632 362.6 618.6 376 602 376 H422 C405.4 376 392 362.6 392 346 V320 C392 310.1 383.9 302 374 302 Z" fill="#000"/>
-    </mask>
   </defs>
   <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#tile)"/>
-  <rect x="176" y="302" width="672" height="420" rx="48" fill="url(#screen)" mask="url(#cut)"/>
+  <rect x="176" y="302" width="672" height="420" rx="52" fill="url(#screen)"/>
+  <rect x="352" y="344" width="244" height="72" rx="36" fill="#0d0d0f"/>
+  <circle cx="644" cy="380" r="34" fill="#0d0d0f"/>
 </svg>

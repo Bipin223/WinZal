@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CaretDown, SpeakerHigh, SpeakerLow, SpeakerNone, SpeakerSimpleSlash } from "@phosphor-icons/react";
 import { content, springs } from "../../design/motion";
@@ -212,7 +212,7 @@ type Item = { key: string; name: string; icon: string | null; playing: boolean; 
  * Full list: playing apps first, then the rest, and system volume always last.
  * When the playing app changes while the list is open, the rows slide to their new place.
  */
-export function MixerList({ data, includeSystem = true }: { data: MixerData; includeSystem?: boolean }) {
+export function MixerList({ data, sync }: { data: MixerData; sync?: ReactNode }) {
   const sys = data.system;
   const items: Item[] = data.apps.map((a) => ({
     key: a.id,
@@ -223,8 +223,8 @@ export function MixerList({ data, includeSystem = true }: { data: MixerData; inc
     muted: a.muted,
     set: (patch) => data.setApp(a.id, patch),
   }));
-  // System volume is always the last row unless hosted in the compact top bar.
-  if (includeSystem && sys) items.push({ key: "system", name: t("System"), icon: null, playing: false, level: sys.level, muted: sys.muted, set: data.setSystem });
+  // System volume is always the last slider row.
+  if (sys) items.push({ key: "system", name: t("System"), icon: null, playing: false, level: sys.level, muted: sys.muted, set: data.setSystem });
   // Stable sort: apps keep Windows' order among themselves, playing first.
   items.sort((a, b) => Number(b.playing) - Number(a.playing));
 
@@ -246,6 +246,7 @@ export function MixerList({ data, includeSystem = true }: { data: MixerData; inc
         </AnimatePresence>
         {items.length === 0 && <div className="py-2 text-center text-caption text-label-3">{t("No app is playing sound")}</div>}
       </div>
+      {sync}
     </motion.div>
   );
 }

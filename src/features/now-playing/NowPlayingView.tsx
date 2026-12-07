@@ -10,16 +10,12 @@ import { holdOpen } from "../../notch/useNotchState";
 import { closeFlyout, flyout, toggleFlyout } from "../../notch/flyout";
 import { requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
-import { LevelBar, MIXER_ROW, MixerList, MixerToggle, MuteButton, useMixer, type MixerData } from "./Mixer";
+import { MIXER_ROW, MixerList, MixerToggle, useMixer } from "./Mixer";
 import { audioOut, loadOutputs } from "./outputs";
 import { Equalizer } from "./Equalizer";
 import { LyricEqualizer } from "./LyricVisualizer";
 import { settings, lyricTrackKey, setLyricTrackOffset } from "../../settings/store";
-import { fetchLyrics, systemControls, type LyricCredit } from "../../platform/services";
-import { cachedCredit, rememberCredit } from "./lyrics";
 import { t } from "../../i18n";
-
-const SYNC_ROW = 28;
 
 /*
  * Layout like the expanded Dynamic Island:
@@ -33,7 +29,6 @@ export const ARTWORK_LAYOUT_ID = "now-playing-artwork";
 export function NowPlayingView() {
   const np = useNowPlaying();
   const appearance = settings.use().appearance;
-  const credit = useLyricCredit(np);
   const mix = useMixer();
   const [mixerOpen, setMixerOpen] = useState(false);
   const f = flyout.use();
@@ -53,16 +48,15 @@ export function NowPlayingView() {
     void loadOutputs();
   }, []);
 
-  // The mixer grows the notch to fit app rows; System volume shares the compact
-  // top pill with the lyric sync nudge controls, saving a full row of height.
-  const rows = Math.max(1, mix.apps.length);
-  const creditExtra = credit ? 14 : 0;
+  // The mixer grows the notch to fit app rows plus the system row and the
+  // lyric sync strip, all inside one panel so the open/close morph stays smooth.
+  const rows = Math.max(1, mix.apps.length + (mix.system ? 1 : 0));
   useEffect(() => {
-    if ((!mixerOpen && !credit) || !np) return requestSize("media", null);
+    if (!mixerOpen || !np) return requestSize("media", null);
     const base = findTab("media")!.size;
-    const extra = (mixerOpen ? rows * MIXER_ROW + 54 : 0) + creditExtra;
+    const extra = rows * MIXER_ROW + 50;
     requestSize("media", { w: base.w, h: base.h + extra });
-  }, [mixerOpen, rows, !!np, creditExtra, credit]);
+  }, [mixerOpen, rows, !!np]);
   useEffect(() => () => requestSize("media", null), []);
 
   if (!np) return <Empty />;
@@ -153,149 +147,47 @@ export function NowPlayingView() {
             </div>
           </div>
           <AnimatePresence>
-            {mixerOpen && <LyricSyncRow key="sync" np={np} mix={mix} />}
-            {mixerOpen && <MixerList key="mixer" data={mix} includeSystem={false} />}
+            {mixerOpen && <MixerList key="mixer" data={mix} sync={<LyricSync np={np} />} />}
           </AnimatePresence>
         </>
-        {credit && (
-          <div className="mt-auto flex min-w-0 items-center gap-1 pt-1 text-[8px] leading-none text-label-4">
-            <span className="shrink-0">{t("Lyrics from")}</span>
-            <button
-              type="button"
-              onClick={() => void systemControls.openUri(credit.songUrl)}
-              className="pressable truncate underline decoration-current/30 underline-offset-2 hover:text-label-2"
-            >
-              Unison
-            </button>
-            {credit.name && (
-              <>
-                <span className="shrink-0">· {t("submitted by")}</span>
-                <button
-                  type="button"
-                  onClick={() => void systemControls.openUri(credit.url)}
-                  className="pressable min-w-0 truncate underline decoration-current/30 underline-offset-2 hover:text-label-2"
-                >
-                  {credit.name}
-                </button>
-              </>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-/** Credit only exists for Unison; the fetch is served from Rust's lyric cache. */
-function useLyricCredit(np: NowPlaying | null): LyricCredit | null {
-  const [credit, setCredit] = useState<LyricCredit | null>(null);
-  const key = np
-    ? `${np.title}\u0001${np.artist}\u0001${np.album ?? ""}\u0001${Math.round(np.duration)}`
-    : "";
-  useEffect(() => {
-    if (!np || !key) {
-      setCredit(null);
-      return;
-    }
-    const known = cachedCredit(key);
-    if (known !== undefined) {
-      setCredit(known);
-      return;
-    }
-    setCredit(null);
-    let alive = true;
-    let timer: number | undefined;
-    // The lyric pill has already fetched (or is fetching) the song. Give that
-    // fetch a beat to land, then only ask Rust if the credit is still unknown.
-    // This keeps the full-lyrics IPC off the notch's open animation.
-    timer = window.setTimeout(() => {
-      const cached = cachedCredit(key);
-      if (cached !== undefined) {
-        if (alive) setCredit(cached);
-        return;
-      }
-      void fetchLyrics(np.title, np.artist, np.album ?? "", np.duration).then((lyrics) => {
-        if (!alive) return;
-        rememberCredit(key, lyrics.credit);
-        setCredit(lyrics.credit ?? null);
-      });
-    }, 520);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return credit;
-}
-
-/** Compact top pill under controls: System volume on the left, Lyric sync buttons on the right. */
-function LyricSyncRow({ np, mix }: { np: NowPlaying; mix: MixerData }) {
+/** Lyric sync nudges, rendered as the last row inside the mixer panel. */
+function LyricSync({ np }: { np: NowPlaying }) {
   const a = settings.use().appearance;
   const key = lyricTrackKey(np.title, np.artist);
   const value = a.lyricsTrackOffsets[key] ?? 0;
   const nudge = (delta: number) => setLyricTrackOffset(key, value + delta);
-  const sys = mix.system;
-  const sysShown = sys ? (sys.muted ? 0 : sys.level) : 0;
   return (
-    <motion.div
-      className="notch-panel mt-1.5 flex shrink-0 items-center gap-2 rounded-full pr-1.5"
-      style={{ height: SYNC_ROW }}
-      initial={{ opacity: 0, transform: "translateY(4px)" }}
-      animate={{ opacity: 1, transform: "translateY(0px)" }}
-      exit={{ opacity: 0, transform: "translateY(4px)" }}
-      transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] as const }}
+    <div
+      className="mt-1 flex shrink-0 items-center gap-1 px-0.5"
+      title={
+        a.lyricsOffset !== 0
+          ? `${t("Lyric sync")} · ${t("Global")} ${a.lyricsOffset > 0 ? "+" : ""}${a.lyricsOffset.toFixed(2)} s`
+          : t("Lyric sync")
+      }
     >
-      {sys && (
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <MuteButton
-            icon={null}
-            level={sys.level}
-            muted={sys.muted}
-            label={t("System")}
-            onToggle={() => mix.setSystem({ muted: !sys.muted })}
-          />
-          <span className="w-32 shrink-0 truncate text-footnote text-label-2">{t("System")}</span>
-          <LevelBar
-            className="min-w-0 flex-1"
-            value={sys.level}
-            muted={sys.muted}
-            label={t("System")}
-            onHold={mix.hold}
-            onChange={(v) => mix.setSystem({ level: v })}
-          />
-          <span className="tabular w-6 shrink-0 text-right text-[9.5px] font-semibold text-label-3">
-            {Math.round(sysShown * 100)}
-          </span>
-        </div>
-      )}
-      {sys && <span aria-hidden className="h-3.5 w-px shrink-0 bg-separator" />}
-      <div
-        className={`flex shrink-0 items-center gap-1 ${sys ? "" : "ml-auto"}`}
-        title={
-          a.lyricsOffset !== 0
-            ? `${t("Lyric sync")} · ${t("Global")} ${a.lyricsOffset > 0 ? "+" : ""}${a.lyricsOffset.toFixed(2)} s`
-            : t("Lyric sync")
-        }
+      <Waveform size={12} weight="bold" className="ml-1 shrink-0 text-label-3" />
+      <span className="mr-1 min-w-0 flex-1 truncate text-footnote text-label-3">{t("Lyric sync")}</span>
+      <SyncButton label={t("Lyrics earlier")} onClick={() => nudge(-0.1)}>
+        -0.1
+      </SyncButton>
+      <button
+        type="button"
+        onClick={() => setLyricTrackOffset(key, 0)}
+        title={t("Reset this track")}
+        className="tabular w-9 shrink-0 text-center text-[9.5px] font-semibold text-label"
       >
-        <Waveform size={12} weight="bold" className="shrink-0 text-label-3" />
-        <SyncButton label={t("Lyrics earlier")} onClick={() => nudge(-0.1)}>
-          -0.1
-        </SyncButton>
-        <button
-          type="button"
-          onClick={() => setLyricTrackOffset(key, 0)}
-          title={t("Reset this track")}
-          className="tabular w-9 shrink-0 text-center text-[9.5px] font-semibold text-label"
-        >
-          {value > 0 ? "+" : ""}
-          {value.toFixed(2)}s
-        </button>
-        <SyncButton label={t("Lyrics later")} onClick={() => nudge(0.1)}>
-          +0.1
-        </SyncButton>
-      </div>
-    </motion.div>
+        {value > 0 ? "+" : ""}
+        {value.toFixed(2)}s
+      </button>
+      <SyncButton label={t("Lyrics later")} onClick={() => nudge(0.1)}>
+        +0.1
+      </SyncButton>
+    </div>
   );
 }
 
