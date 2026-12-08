@@ -810,7 +810,7 @@ export function PowerActions() {
             whileTap={{ scale: 0.9 }}
             transition={springs.peek}
             className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-              armed ? "bg-red/15 text-red" : "text-label-2 hover:bg-fill-2 hover:text-label"
+              armed ? "bg-red/15 text-red" : "text-label-2"
             }`}
             title={armed ? t("Sure?") : t(label)}
             aria-label={t(label)}
@@ -841,7 +841,7 @@ export function PowerActions() {
         whileTap={{ scale: 0.9 }}
         transition={springs.peek}
         className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-          sounds === false ? "bg-red/15 text-red" : "text-label-2 hover:bg-fill-2 hover:text-label"
+          sounds === false ? "bg-red/15 text-red" : "text-label-2"
         }`}
         title={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
         aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}

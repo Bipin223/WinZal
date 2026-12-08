@@ -30,7 +30,7 @@ export function TipsView() {
           {t("Tap the tile to switch the radio on or off. Hold the tile to spring out the list on the matching side of the notch.")}
         </Tip>
         <Tip icon={<MusicNotesSimple size={15} weight="fill" />} title={t("Audio sessions")}>
-          {t("In Now Playing, open the arrow next to the track. The session list springs out on the right; pick a session to show it, or pause one without changing the current track.")}
+          {t("In Now Playing, click the headset button for Audio sessions, or hold it to pick the output device. The list springs out on the right; pick a session to show it, or pause one without changing the current track.")}
         </Tip>
         <Tip icon={<MusicNotesSimple size={15} weight="fill" />} title={t("Music during a Discord call")}>
           {t("While a call and music are both active, a round button on the right shows the other activity. Tap its album art or Discord logo to swap. There is no setting to manage; if a timer is also running, both circles sit on the right and the timer moves one slot out.")}

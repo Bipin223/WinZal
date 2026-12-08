@@ -16,8 +16,6 @@ import {
   VaultEditIcon,
   VaultEyeIcon,
   VaultEyeSlashIcon,
-  VaultInsertPassIcon,
-  VaultInsertUserIcon,
   VaultKeyIcon,
   VaultUserIcon,
 } from "../../ui/glyphs";
@@ -503,9 +501,17 @@ function List(props: {
         ) : items.length === 0 ? (
           <div className="flex h-full items-center justify-center text-body text-label-3">{t("Nothing found")}</div>
         ) : props.kind === "password" ? (
-          items.map((item, i) => <PasswordRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />)
+          <div className="flex flex-col gap-1.5">
+            {items.map((item, i) => (
+              <PasswordRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />
+            ))}
+          </div>
         ) : props.kind === "token" ? (
-          items.map((item, i) => <TokenRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />)
+          <div className="flex flex-col gap-1.5">
+            {items.map((item, i) => (
+              <TokenRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />
+            ))}
+          </div>
         ) : (
           <Codes items={items} show={showCodes} run={props.run} />
         )}
@@ -532,6 +538,19 @@ function Row(props: { index: number; children: ReactNode; onClick?: () => void; 
       initial={{ opacity: 0, transform: "translateY(4px)" }}
       animate={{ opacity: 1, transform: "translateY(0px)", transition: { ...content.enter, delay: 0.05 + props.index * 0.035 } }}
       className={`group flex h-11 items-center gap-2.5 rounded-[10px] px-2 hover:bg-fill-1 ${props.onClick ? "pressable cursor-pointer" : ""}`}
+    >
+      {props.children}
+    </motion.div>
+  );
+}
+
+/** Password / token card row: always-visible actions, no hover chrome. */
+function CredentialRow(props: { index: number; children: ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, transform: "translateY(4px)" }}
+      animate={{ opacity: 1, transform: "translateY(0px)", transition: { ...content.enter, delay: 0.05 + props.index * 0.035 } }}
+      className="flex min-h-[46px] items-center gap-2.5 rounded-[12px] bg-fill-1 px-2.5 py-2"
     >
       {props.children}
     </motion.div>
@@ -571,17 +590,17 @@ function RowIcon(props: { label: string; icon: RowGlyph; onClick: () => void; ac
  * Short "copied" line in place of the subtitle. A store, not row state: after a PIN
  * prompt the list is rebuilt and the retried action must still reach the new row.
  */
-const feedbackStore = createStore<{ id: string; text: string } | null>(null);
+const feedbackStore = createStore<{ id: string; text: string; field?: "username" | "password" } | null>(null);
 let feedbackTimer: number | undefined;
 
 function useFeedback(id: string) {
   const current = feedbackStore.use();
-  const show = (text: string) => {
-    feedbackStore.set({ id, text });
+  const show = (text: string, field?: "username" | "password") => {
+    feedbackStore.set({ id, text, field });
     window.clearTimeout(feedbackTimer);
     feedbackTimer = window.setTimeout(() => feedbackStore.set(null), FEEDBACK_MS);
   };
-  return [current?.id === id ? current.text : null, show] as const;
+  return [current?.id === id ? current.text : null, show, current?.id === id ? (current.field ?? null) : null] as const;
 }
 
 function Copied({ text }: { text: string }) {
@@ -606,36 +625,21 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
     revealStore.set(password === null ? null : { id: item.id, password });
     if (password !== null) revealTimer = window.setTimeout(() => revealStore.set(null), REVEAL_MS);
   };
-  const [feedback, showFeedback] = useFeedback(item.id);
-
-  const [inserting, setInserting] = useState<"username" | "password" | null>(null);
+  const [feedback, showFeedback, copiedField] = useFeedback(item.id);
 
   const copy = (field: "username" | "password") =>
     void run(async () => {
       await vault.copy(item.id, field);
-      showFeedback(field === "username" ? t("Username copied") : t("Password copied · cleared in 30 s"));
-    });
-
-  const insert = (field: "username" | "password") =>
-    void run(async () => {
-      setInserting(field);
-      try {
-        await vault.insert(item.id, field);
-        showFeedback(field === "username" ? t("Username inserted") : t("Password inserted"));
-      } finally {
-        setInserting(null);
-      }
+      showFeedback(field === "username" ? t("Username copied") : t("Password copied · cleared in 30 s"), field);
     });
 
   return (
-    <Row index={props.index}>
+    <CredentialRow index={props.index}>
       <Monogram name={item.name} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-body text-label">{item.name}</div>
         <div className="truncate text-caption text-label-3">
-          {inserting ? (
-            <span className="text-label-2">{inserting === "username" ? t("Inserting username…") : t("Inserting password…")}</span>
-          ) : feedback ? (
+          {feedback ? (
             <Copied text={feedback} />
           ) : shown !== null ? (
             <span className="tabular tracking-wide text-label select-text">{shown}</span>
@@ -644,20 +648,58 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
           )}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-        {item.username && <RowIcon label={t("Insert username")} icon={VaultInsertUserIcon} onClick={() => insert("username")} />}
-        {item.username && <RowIcon label={t("Copy username")} icon={VaultUserIcon} onClick={() => copy("username")} />}
-        <RowIcon
-          label={shown !== null ? t("Hide") : t("Show")}
-          icon={shown !== null ? VaultEyeSlashIcon : VaultEyeIcon}
-          active={shown !== null}
-          onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
-        />
-        <RowIcon label={t("Edit")} icon={VaultEditIcon} onClick={props.onEdit} />
-        <RowIcon label={t("Copy password")} icon={VaultKeyIcon} onClick={() => copy("password")} />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.14] bg-white/[0.09] px-[3px] py-[2px]">
+          {item.username && (
+            <button
+              type="button"
+              aria-label={t("Copy username")}
+              title={t("Copy username")}
+              onClick={() => copy("username")}
+              className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
+                copiedField === "username" ? "text-green" : "text-white/88"
+              }`}
+            >
+              {copiedField === "username" ? <CopyCheck size={13} /> : <VaultUserIcon size={13} />}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={t("Copy password")}
+            title={t("Copy password")}
+            onClick={() => copy("password")}
+            className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
+              copiedField === "password" ? "text-green" : "text-white/88"
+            }`}
+          >
+            {copiedField === "password" ? <CopyCheck size={13} /> : <VaultKeyIcon size={13} />}
+          </button>
+        </div>
+        <span aria-hidden className="h-3.5 w-px shrink-0 bg-white/[0.12]" />
+        <div className="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={shown !== null ? t("Hide") : t("Show")}
+            title={shown !== null ? t("Hide") : t("Show")}
+            onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
+            className={`flex size-6 cursor-pointer items-center justify-center rounded-[8px] transition-[transform,color] duration-150 active:scale-[0.88] ${
+              shown !== null ? "text-label" : "text-label-3"
+            }`}
+          >
+            {shown !== null ? <VaultEyeSlashIcon size={13} /> : <VaultEyeIcon size={13} />}
+          </button>
+          <button
+            type="button"
+            aria-label={t("Edit")}
+            title={t("Edit")}
+            onClick={props.onEdit}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-[8px] text-label-3 transition-[transform,color] duration-150 active:scale-[0.88]"
+          >
+            <VaultEditIcon size={13} />
+          </button>
+        </div>
       </div>
-      <RowIcon label={t("Insert password")} icon={VaultInsertPassIcon} active={inserting === "password"} onClick={() => insert("password")} />
-    </Row>
+    </CredentialRow>
   );
 }
 
@@ -670,38 +712,24 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
     revealStore.set(val === null ? null : { id: item.id, password: val });
     if (val !== null) revealTimer = window.setTimeout(() => revealStore.set(null), REVEAL_MS);
   };
-  const [feedback, showFeedback] = useFeedback(item.id);
-  const [inserting, setInserting] = useState<"username" | "password" | null>(null);
+  const [feedback, showFeedback, copiedField] = useFeedback(item.id);
   const hasUrl = !!item.username;
 
   const copy = (field: "username" | "password") =>
     void run(async () => {
       await vault.copy(item.id, field);
-      showFeedback(field === "username" ? t("Base URL copied") : t("Key copied · cleared in 30 s"));
-    });
-
-  const insert = (field: "username" | "password") =>
-    void run(async () => {
-      setInserting(field);
-      try {
-        await vault.insert(item.id, field);
-        showFeedback(field === "username" ? t("Base URL inserted") : t("Key inserted"));
-      } finally {
-        setInserting(null);
-      }
+      showFeedback(field === "username" ? t("Base URL copied") : t("Key copied · cleared in 30 s"), field);
     });
 
   return (
-    <Row index={props.index}>
+    <CredentialRow index={props.index}>
       <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-fill-2 text-[9px] font-bold tracking-tight text-label-2 uppercase">
         {hasUrl ? "API" : "TOK"}
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-body text-label">{item.name}</div>
         <div className="truncate text-caption text-label-3">
-          {inserting ? (
-            <span className="text-label-2">{inserting === "username" ? t("Inserting URL…") : t("Inserting key…")}</span>
-          ) : feedback ? (
+          {feedback ? (
             <Copied text={feedback} />
           ) : shown !== null ? (
             <span className="tabular tracking-wide text-label select-text">{shown}</span>
@@ -710,20 +738,58 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
           )}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
-        {hasUrl && <RowIcon label={t("Insert Base URL")} icon={VaultInsertUserIcon} onClick={() => insert("username")} />}
-        {hasUrl && <RowIcon label={t("Copy Base URL")} icon={VaultUserIcon} onClick={() => copy("username")} />}
-        <RowIcon
-          label={shown !== null ? t("Hide") : t("Show")}
-          icon={shown !== null ? VaultEyeSlashIcon : VaultEyeIcon}
-          active={shown !== null}
-          onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
-        />
-        <RowIcon label={t("Edit")} icon={VaultEditIcon} onClick={props.onEdit} />
-        <RowIcon label={t("Copy key / token")} icon={VaultKeyIcon} onClick={() => copy("password")} />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.14] bg-white/[0.09] px-[3px] py-[2px]">
+          {hasUrl && (
+            <button
+              type="button"
+              aria-label={t("Copy Base URL")}
+              title={t("Copy Base URL")}
+              onClick={() => copy("username")}
+              className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
+                copiedField === "username" ? "text-green" : "text-white/88"
+              }`}
+            >
+              {copiedField === "username" ? <CopyCheck size={13} /> : <VaultUserIcon size={13} />}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={t("Copy key / token")}
+            title={t("Copy key / token")}
+            onClick={() => copy("password")}
+            className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
+              copiedField === "password" ? "text-green" : "text-white/88"
+            }`}
+          >
+            {copiedField === "password" ? <CopyCheck size={13} /> : <VaultKeyIcon size={13} />}
+          </button>
+        </div>
+        <span aria-hidden className="h-3.5 w-px shrink-0 bg-white/[0.12]" />
+        <div className="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={shown !== null ? t("Hide") : t("Show")}
+            title={shown !== null ? t("Hide") : t("Show")}
+            onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
+            className={`flex size-6 cursor-pointer items-center justify-center rounded-[8px] transition-[transform,color] duration-150 active:scale-[0.88] ${
+              shown !== null ? "text-label" : "text-label-3"
+            }`}
+          >
+            {shown !== null ? <VaultEyeSlashIcon size={13} /> : <VaultEyeIcon size={13} />}
+          </button>
+          <button
+            type="button"
+            aria-label={t("Edit")}
+            title={t("Edit")}
+            onClick={props.onEdit}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-[8px] text-label-3 transition-[transform,color] duration-150 active:scale-[0.88]"
+          >
+            <VaultEditIcon size={13} />
+          </button>
+        </div>
       </div>
-      <RowIcon label={t("Insert key / token")} icon={VaultInsertPassIcon} active={inserting === "password"} onClick={() => insert("password")} />
-    </Row>
+    </CredentialRow>
   );
 }
 
