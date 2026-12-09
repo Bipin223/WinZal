@@ -6541,7 +6541,7 @@ dependencies = [
 
 [[package]]
 name = "winzal"
-version = "2.2.8"
+version = "2.2.9"
 dependencies = [
  "aes-gcm",
  "arboard",
