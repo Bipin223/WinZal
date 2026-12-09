@@ -393,3 +393,57 @@ pub fn windows_banners_get() -> bool {
 pub fn windows_banners_set(hidden: bool) -> Result<bool, String> {
     set_banners_hidden(hidden)
 }
+
+/// Per-app notification switch (Windows Settings > Notifications > <app>).
+///
+/// `app` is matched against the notification subkey names, case-insensitively
+/// and as a substring, so `discord` finds `com.squirrel.Discord.Discord`.
+/// `enabled = false` writes Enabled=0, which Windows honours for sound *and*
+/// banner while the toast still reaches listeners (WinZal's island included).
+#[tauri::command]
+pub fn app_notifications_get(app: String) -> Result<Option<bool>, String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let Ok(settings) = hkcu.open_subkey_with_flags(NOTIFICATION_SETTINGS, KEY_READ) else {
+        return Ok(None);
+    };
+    let needle = app.to_lowercase();
+    for name in settings.enum_keys().flatten() {
+        if !name.to_lowercase().contains(&needle) {
+            continue;
+        }
+        let Ok(key) = settings.open_subkey_with_flags(&name, KEY_READ) else { continue };
+        // Windows stores `Enabled` as a DWORD 0/1; absent means enabled.
+        return match key.get_value::<u32, _>("Enabled") {
+            Ok(value) => Ok(Some(value != 0)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Some(true)),
+            Err(error) => Err(error.to_string()),
+        };
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+pub fn app_notifications_set(app: String, enabled: bool) -> Result<bool, String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let settings = hkcu
+        .open_subkey_with_flags(NOTIFICATION_SETTINGS, KEY_READ | KEY_WRITE)
+        .map_err(|e| e.to_string())?;
+    let needle = app.to_lowercase();
+    let mut found = false;
+    for name in settings.enum_keys().flatten() {
+        if !name.to_lowercase().contains(&needle) {
+            continue;
+        }
+        let app_key = settings
+            .open_subkey_with_flags(&name, KEY_WRITE)
+            .map_err(|e| e.to_string())?;
+        app_key
+            .set_value("Enabled", &(if enabled { 1u32 } else { 0u32 }))
+            .map_err(|e| e.to_string())?;
+        found = true;
+    }
+    if !found {
+        return Err(format!("no notification settings for '{app}'"));
+    }
+    Ok(enabled)
+}

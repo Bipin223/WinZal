@@ -26,6 +26,7 @@ import { focusMode, refreshFocusMode, setFocusMode } from "../../notch/focus";
 import { toggleFlyout } from "../../notch/flyout";
 import { useBluetoothAmbient, useWifiAmbient, toggleBluetooth, toggleWifi } from "./ambient";
 import { PowerMenu } from "./PowerMenu";
+import { settings } from "../../settings/store";
 import { t } from "../../i18n";
 
 type TileIcon = React.ComponentType<{ size?: number; weight?: IconWeight; className?: string }>;
@@ -312,6 +313,9 @@ function BluetoothTile() {
 
 function PowerTile() {
   const [energy, setEnergy] = useState<EnergyState | null>(null);
+  // Universal = Windows modes only; Loq adds Lenovo's Custom thermal mode.
+  const powerModes = settings.use().gaming.powerModes ?? "loq";
+  const customAvailable = powerModes === "loq";
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const busyRef = useRef(false);
@@ -347,7 +351,7 @@ function PowerTile() {
     }
   };
   const current = look(mode);
-  const modes: PowerMode[] = ["saver", "balanced", ...(highAvailable ? (["max", "custom"] as PowerMode[]) : [])];
+  const modes: PowerMode[] = ["saver", "balanced", ...(highAvailable ? (["max"] as PowerMode[]) : []), ...(highAvailable && customAvailable ? (["custom"] as PowerMode[]) : [])];
   const options = modes.map((m) => ({ mode: m, ...look(m) }));
   const activeIndex = options.findIndex((option) => option.mode === mode);
   const next = options[(Math.max(0, activeIndex) + 1) % options.length] ?? options[0];
@@ -374,6 +378,7 @@ function PowerTile() {
     const run = async () => {
       // Custom needs the elevated Lenovo helper. The task-only start never
       // prompts; if it is not available, fail clearly instead of hanging.
+      if (target === "custom" && !customAvailable) throw new Error("universal");
       if (target === "custom" && !(await fpsHelperReady())) throw new Error("helper-ready");
       return systemControls.setEnergy(target);
     };
@@ -702,7 +707,7 @@ function SfLockIcon({ size = 14, className }: { size?: number; className?: strin
   );
 }
 
-/** Plump, bold iPhone Focus-style Sleep crescent glyph. */
+/** Plump, bold iPhone / SF-style Sleep crescent - the same glyph Apple uses. */
 function SfSleepIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
@@ -711,12 +716,17 @@ function SfSleepIcon({ size = 14, className }: { size?: number; className?: stri
   );
 }
 
-/** Ultra-bold rounded iPhone / SF-style Restart arc glyph. */
+/** Refined SF-style 280° clockwise restart arc with crisp filled arrowhead. */
 function SfRestartIcon({ size = 14, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <path d="M20.2 12.4a8.2 8.2 0 1 1-2.55-6L20.4 9.1" />
-      <path d="M20.6 3.8v5.5h-5.5" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M19.8 12.5a7.8 7.8 0 1 1-2.3-5.8"
+        stroke="currentColor"
+        strokeWidth={2.8}
+        strokeLinecap="round"
+      />
+      <path d="M20.3 3.4v5.7h-5.7l5.7-5.7Z" fill="currentColor" />
     </svg>
   );
 }
@@ -731,18 +741,6 @@ function SfPowerIcon({ size = 14, className }: { size?: number; className?: stri
   );
 }
 
-/** Plump bold filled iPhone / SF-style Notification Bell glyph. */
-function SfBellIcon({ size = 14, muted = false, className }: { size?: number; muted?: boolean; className?: string }) {
-  return muted ? (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M19 14.4v-3.7A6.9 6.9 0 0 0 8.55 4.8L19 15.25v-.85ZM21.2 19.1 4.9 2.8a1.35 1.35 0 1 0-1.9 1.9l2.4 2.4A6.9 6.9 0 0 0 5 10.7v3.9l-1.75 2.15a1.25 1.25 0 0 0 .97 2.05h11.7l3.38 3.38a1.35 1.35 0 0 0 1.9-1.9v-1.18ZM9.1 20.1a3 3 0 0 0 5.8 0H9.1Z" />
-    </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <path d="M12 2a1.45 1.45 0 0 1 1.45 1.45v.5A6.9 6.9 0 0 1 19 10.7v3.9l1.75 2.15a1.25 1.25 0 0 1-.97 2.05H4.22a1.25 1.25 0 0 1-.97-2.05L5 14.6v-3.9a6.9 6.9 0 0 1 5.55-6.75v-.5A1.45 1.45 0 0 1 12 2ZM9.1 20.1a3 3 0 0 0 5.8 0H9.1Z" />
-    </svg>
-  );
-}
 
 const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon }[] = [
   { id: "lock", label: "Lock", icon: SfLockIcon },
@@ -751,36 +749,12 @@ const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon }[] = [
   { id: "shutdown", label: "Shut down", icon: SfPowerIcon },
 ];
 
-/** Minimal, icon-only power actions plus the notification-sound toggle. */
+/** Minimal, icon-only power actions. */
 export function PowerActions() {
   const [confirm, setConfirm] = useState<PowerAction | null>(null);
-  const [sounds, setSounds] = useState<boolean | null>(null);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    let alive = true;
-    void systemControls
-      .notificationSound()
-      .then((on) => {
-        if (alive) setSounds(on);
-      })
-      .catch(() => {
-        if (alive) setSounds(true);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const toggleSounds = () => {
-    const next = !(sounds ?? true);
-    setSounds(next);
-    void systemControls
-      .setNotificationSound(next)
-      .then((actual) => setSounds(actual))
-      .catch(() => setSounds(!next));
-  };
 
   const run = (id: PowerAction) => {
     if (id === "lock" || id === "sleep") {
@@ -803,12 +777,12 @@ export function PowerActions() {
       {POWER_ACTIONS.map(({ id, label, icon: Icon }) => {
         const armed = confirm === id;
         return (
-          <motion.button
+          // Plain buttons: this row is a set of system actions, so a press must
+          // not move anything - no whileTap scale, no spring.
+          <button
             key={id}
             type="button"
             onClick={() => run(id)}
-            whileTap={{ scale: 0.9 }}
-            transition={springs.peek}
             className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
               armed ? "bg-red/15 text-red" : "text-label-2"
             }`}
@@ -832,23 +806,9 @@ export function PowerActions() {
                 transition={{ duration: 3, ease: "linear" }}
               />
             )}
-          </motion.button>
+          </button>
         );
       })}
-      <motion.button
-        type="button"
-        onClick={toggleSounds}
-        whileTap={{ scale: 0.9 }}
-        transition={springs.peek}
-        className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-          sounds === false ? "bg-red/15 text-red" : "text-label-2"
-        }`}
-        title={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
-        aria-label={sounds === false ? t("Unmute notification sounds") : t("Mute notification sounds")}
-        aria-pressed={sounds === false}
-      >
-        <SfBellIcon size={13.5} muted={sounds === false} />
-      </motion.button>
     </div>
   );
 }

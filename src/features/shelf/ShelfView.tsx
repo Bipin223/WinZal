@@ -4,7 +4,8 @@ import { ArrowsLeftRight, ClipboardText, Copy, File, FileAudio, FileText, FileVi
 import { fade, springs } from "../../design/motion";
 import { createStore } from "../../lib/store";
 import { formatBytes } from "../../lib/format";
-import { drop, pasteFiles, takeDropped, usePasteFiles } from "../../platform/drop";
+import { beginDragOut, drop, endDragOut, pasteFiles, takeDropped, takeDroppedText, usePasteFiles } from "../../platform/drop";
+import { startDrag } from "../../platform/dragOut";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { MAX_SIZE, requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
@@ -26,6 +27,8 @@ import { t } from "../../i18n";
  */
 interface ShelfItem extends DroppedFile {
   addedAt: number;
+  /** Present when the item is a dragged-in text snippet (no file on disk). */
+  body?: string;
 }
 
 const shelf = createStore<ShelfItem[]>([], { persist: "shelf" });
@@ -56,6 +59,28 @@ export function ShelfView() {
       });
     });
   }, [dropped]);
+
+  // Text dragged in from another app becomes a text snippet. It is kept in
+  // memory only (no file is written) and can be copied back with one click.
+  useEffect(() => {
+    const text = takeDroppedText();
+    if (!text) return;
+    const firstLine = text.split(/\r?\n/, 1)[0].trim();
+    const now = Date.now();
+    shelf.set((list) => {
+      if (list.some((x) => x.body === text)) return list;
+      const item: ShelfItem = {
+        path: `text:${now}`,
+        name: firstLine.slice(0, 48) || t("Text snippet"),
+        kind: "other",
+        ext: "txt",
+        size: text.length,
+        addedAt: now,
+        body: text,
+      };
+      return [item, ...list].slice(0, MAX_ITEMS);
+    });
+  }, [drop.use().text]);
 
   const copyAll = async (paths: string[], key: string) => {
     await copyFiles(paths);
@@ -118,7 +143,10 @@ export function ShelfView() {
             <ArrowsLeftRight size={14} weight="bold" />
           </HeaderButton>
         )}
-        <HeaderButton label={copied === "all" ? t("Copied") : t("Copy all")} onClick={() => void copyAll(items.map((i) => i.path), "all")}>
+        <HeaderButton
+          label={copied === "all" ? t("Copied") : t("Copy all")}
+          onClick={() => void copyAll(items.filter((i) => !i.body).map((i) => i.path), "all")}
+        >
           {copied === "all" ? <CopyCheck size={14} /> : <Copy size={14} weight="bold" />}
         </HeaderButton>
         <HeaderButton
@@ -146,7 +174,16 @@ export function ShelfView() {
               <Card
                 item={item}
                 copied={copied === item.path}
-                onCopy={() => void copyAll([item.path], item.path)}
+                onCopy={() => {
+                  if (item.body) {
+                    void navigator.clipboard.writeText(item.body).then(() => {
+                      setCopied(item.path);
+                      setTimeout(() => setCopied((c) => (c === item.path ? null : c)), 1200);
+                    });
+                  } else {
+                    void copyAll([item.path], item.path);
+                  }
+                }}
                 onPreview={() => void openPreview(item)}
                 onRemove={() => {
                   if (preview?.path === item.path) closePreview();
@@ -188,11 +225,16 @@ export function ShelfView() {
 function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: ShelfItem; copied: boolean; onCopy: () => void; onPreview: () => void; onRemove: () => void; onConvert: () => void }) {
   const [preview, setPreview] = useState<string | null>(null);
   const I = kindIcon[item.kind];
+  const isText = typeof item.body === "string";
   useEffect(() => {
     if (item.kind === "image") void filePreview(item.path).then(setPreview);
   }, [item.path, item.kind]);
 
   const ask = async () => {
+    if (isText) {
+      askAI({ id: `shelf-${item.path}`, kind: "text", title: item.name, detail: t("Text snippet"), text: item.body });
+      return;
+    }
     if (item.kind === "image") {
       const src = preview ?? (await filePreview(item.path));
       askAI({ id: `shelf-${item.path}`, kind: "image", title: item.name, detail: t("Shelf image"), image: src ?? undefined, path: item.path });
@@ -217,27 +259,46 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
   };
 
   return (
-    <div className="group relative flex size-full flex-col overflow-hidden rounded-[14px] bg-fill-1">
+    <div
+      className="group relative flex size-full flex-col overflow-hidden rounded-[14px] bg-fill-1"
+      // Drag the item into another app: real files (and text snippets) leave as
+      // a native OLE drag, which is what Explorer and Discord accept.
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        beginDragOut();
+        void (async () => {
+          if (isText) {
+            await navigator.clipboard.writeText(item.body!).catch(() => {});
+            await startDrag({ kind: "text", text: item.body! });
+          } else {
+            await startDrag({ kind: "files", paths: [item.path] });
+          }
+          endDragOut();
+        })();
+      }}
+    >
       <button
-        onClick={() => void openFile(item.path)}
-        aria-label={t("Open {name}", { name: item.name })}
-        title={t("Open {name}", { name: item.name })}
+        onClick={() => (isText ? onPreview() : void openFile(item.path))}
+        aria-label={isText ? t("Preview text") : t("Open {name}", { name: item.name })}
+        title={isText ? item.body!.slice(0, 120) : t("Open {name}", { name: item.name })}
         className="pressable relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
       >
         {preview ? (
           <img src={preview} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+        ) : isText ? (
+          <p className="line-clamp-4 px-2 text-left text-[9px] leading-[11px] text-label-2">{item.body}</p>
         ) : (
           <I size={30} weight="duotone" className="text-label-2" />
         )}
       </button>
       <div className="px-2 pt-1.5 pb-2 transition-opacity duration-150 group-hover:opacity-0">
         <p className="truncate text-caption font-medium text-label" title={item.name}>{item.name}</p>
-        <span className="tabular text-caption text-label-3">{formatBytes(item.size, 0)}</span>
+        <span className="tabular text-caption text-label-3">{isText ? t("{n} chars", { n: item.size }) : formatBytes(item.size, 0)}</span>
       </div>
       <CardActionCapsule className="pointer-events-none absolute top-1.5 left-1/2 z-10 -translate-x-1/2 -translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100">
         <CardCapsuleButton label={copied ? t("Copied") : t("Copy")} icon={Copy} copied={copied} onClick={onCopy} />
-        {item.kind !== "other" && <CardCapsuleButton label={t("Convert")} icon={ArrowsLeftRight} onClick={onConvert} />}
-        <CardCapsuleButton label={t("Show in Explorer")} icon={FolderOpen} onClick={() => revealFile(item.path)} />
+        {!isText && item.kind !== "other" && <CardCapsuleButton label={t("Convert")} icon={ArrowsLeftRight} onClick={onConvert} />}
+        {!isText && <CardCapsuleButton label={t("Show in Explorer")} icon={FolderOpen} onClick={() => revealFile(item.path)} />}
         <CardCapsuleButton label={t("Remove")} icon={X} danger onClick={onRemove} />
       </CardActionCapsule>
       {item.kind === "image" && (

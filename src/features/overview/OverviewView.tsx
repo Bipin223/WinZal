@@ -77,15 +77,21 @@ function BatteryIndicator() {
       animate={{ opacity: 1, scale: 1, transition: springs.snappy }}
       className="pressable flex h-7 items-center rounded-full px-0.5 outline-none transition-colors duration-150 hover:bg-fill-1 focus:outline-none"
     >
-      <BatteryMeter
-        percent={percent}
-        charging={battery.charging}
-        plugged={battery.plugged}
-        saver={battery.saver}
-        size="md"
-        tone="reference"
-        showBolt={false}
-      />
+      {/* One badge only: the meter's own label is the one announced, so this
+          copy is hidden. Two labelled meters here drew a second, smaller badge
+          on top of the first. */}
+      <span aria-hidden>
+        <BatteryMeter
+          percent={percent}
+          charging={battery.charging}
+          plugged={battery.plugged}
+          saver={battery.saver}
+          size="md"
+          tone="reference"
+          showBolt={false}
+          fit="comfort"
+        />
+      </span>
       {/* Fixed slot: the bolt can appear without moving the badge or the icons beside it. */}
       <span className="ml-1 flex h-full w-3 shrink-0 items-center justify-center">
         <motion.span

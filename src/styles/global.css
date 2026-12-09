@@ -93,9 +93,6 @@ body {
 }
 
 /* Recording chip in the closed notch: the red dot blinks, the time stays steady. */
-.rec-blink {
-  animation: rec-blink 1.05s ease-in-out infinite;
-}
 
 /* Closed-pill recording dot and the recording-card waveform. */
 .rec-dot {
@@ -110,34 +107,9 @@ body {
     opacity: 0.55;
   }
 }
-@keyframes rec-wave {
-  from {
-    transform: scaleY(0.35);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-.rec-wave {
-  animation: rec-wave 0.9s ease-in-out infinite alternate;
-}
 @media (prefers-reduced-motion: reduce) {
-  .rec-dot,
-  .rec-wave {
+  .rec-dot {
     animation: none;
-  }
-}
-@keyframes rec-blink {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-    box-shadow: 0 0 0 0 var(--color-red);
-  }
-  50% {
-    opacity: 0.3;
-    transform: scale(0.8);
-    box-shadow: 0 0 5px 1px var(--color-red);
   }
 }
 
@@ -236,8 +208,6 @@ body {
 .lyr-eq-mirror i:nth-child(5) { width: 3px; }
 .lyr-eq-mirror i:nth-child(2),
 .lyr-eq-mirror i:nth-child(4) { width: 3px; }
-.lyr-eq-ticks { gap: 1.5px; }
-.lyr-eq-ticks i { width: 1.5px; border-radius: 1px; }
 .lyr-paused, .lyr-paused * { animation-play-state: paused !important; }
 
 @keyframes lyr-eq-bar {
@@ -270,7 +240,18 @@ body {
   z-index: 1;
   display: inline-block;
   vertical-align: top;
+  /* Devanagari matras (े ै ि ी ं ँ above, ु ू ृ below) paint outside the em box. */
+  overflow: visible;
   transition: transform .24s cubic-bezier(.34,1.56,.64,1), opacity .25s, filter .25s;
+}
+/* Grow the paint/clip/mask box vertically for Indic glyphs without moving the
+   text: equal padding and negative margin cancel out in layout, but give the
+   fill's inset()/mask room to cover the full ascent and descent. */
+.lab-base,
+.lab-fill,
+.lab-lead {
+  padding-block: 0.35em;
+  margin-block: -0.35em;
 }
 .lab-base { display: inline-block; color: #616a7d; transition: color .26s, text-shadow .26s; }
 .lab-w.dim .lab-base { color: #434b5c; }
@@ -300,45 +281,18 @@ body {
     0 0 4px color-mix(in srgb, var(--accent) 30%, transparent),
     0 0 10px color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.lab-fill-right { background: none; color: #f6fbff; }
-.lab-w.hot .lab-fill {
-  text-shadow:
-    0 0 5px color-mix(in srgb, var(--accent) 38%, transparent),
-    0 0 12px color-mix(in srgb, var(--accent) 16%, transparent);
+.lab-fill-right {
+  background: none;
+  color: #f6fbff;
+  transform: translateZ(0);
+  will-change: mask-image, -webkit-mask-image;
 }
-.lab-ul {
-  position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent), #ffc46b);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 65%, transparent), 0 0 22px rgb(255 196 107 / .3);
-  transform: scaleX(0);
-  transform-origin: left center;
-  opacity: 0;
-  transition: opacity .2s;
+/* Option A (word fill sweep): the sweeps are percent masks now, so the layer is
+   promoted the same way for CPU and GPU rendering. */
+.lab-mode-fill .lab-fill-right {
+  transform: translateZ(0);
+  will-change: mask-image, -webkit-mask-image;
 }
-.lab-w.hot .lab-ul { opacity: 1; }
-.lab-ch {
-  display: inline-block;
-  opacity: 0;
-  transform: translateY(125%) rotate(3deg);
-  filter: blur(6px);
-  transition: transform .72s cubic-bezier(.16,1,.3,1) var(--d,0ms), opacity .5s var(--d,0ms), filter .6s var(--d,0ms);
-}
-.lab-cascade.in .lab-ch { opacity: 1; transform: none; filter: blur(0); }
-.lab-dots-line { gap: 8px; align-items: center; }
-.lab-dots { display: inline-flex; align-items: center; gap: 6px; }
-.lab-dots i {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 80%, transparent);
-  animation: lyr-dot-pulse 1.5s ease-in-out infinite;
-}
-.lab-dots i:nth-child(2) { animation-delay: .18s; }
-.lab-dots i:nth-child(3) { animation-delay: .36s; }
 .lab-spot-line { position: relative; }
 .lab-spot {
   position: absolute;
@@ -389,25 +343,6 @@ body {
   0% { opacity: 0; transform: translate(0, -16px) rotate(-70deg) scale(.62); }
   65% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
   100% { opacity: 1; transform: none; }
-}
-.lab-ambient-line {
-  transform-origin: 50% 50%;
-  animation: lyr-breathe-line 6.4s ease-in-out infinite;
-}
-.lab-ambient-word {
-  display: inline-block;
-  color: #dfe4ee;
-  text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 26%, transparent);
-  transition: color .35s ease, text-shadow .35s ease;
-}
-.lab-ambient-word.ambient-active {
-  color: color-mix(in srgb, var(--accent) 74%, #fff);
-  text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-@keyframes lyr-breathe-line {
-  0%, 100% { transform: translateY(-2.5px) scale(1); opacity: .95; }
-  35% { transform: translateY(2.5px) scale(1.025); opacity: 1; }
-  65% { transform: translateY(0) scale(1.012); opacity: .98; }
 }
 .lyr-glow i { position: absolute; display: block; }
 /* Ocean wave: two filled layers below the surface, a bright crest, and a
@@ -472,8 +407,6 @@ body {
   animation-direction: alternate;
   will-change: transform;
 }
-.bokeh-1 { animation-name: lyr-bokeh-b; }
-.bokeh-2 { animation-name: lyr-bokeh-c; }
 @keyframes lyr-bokeh-a {
   0% { transform: translate(0, 0) scale(.88); }
   100% { transform: translate(var(--dx, 18px), var(--dy, -10px)) scale(1.18); }
@@ -726,8 +659,9 @@ body {
   top: 0;
   white-space: pre;
   color: #ffffff;
-  opacity: 0;
+  opacity: var(--glow, 0);
   pointer-events: none;
+  will-change: opacity;
   text-shadow:
     0 0 4px rgb(255 255 255 / 0.95),
     0 0 11px rgb(255 255 255 / 0.65),
@@ -754,9 +688,6 @@ body {
     0 0 5px color-mix(in srgb, var(--accent) 95%, #ffffff),
     0 0 12px color-mix(in srgb, var(--accent) 75%, transparent),
     0 0 20px color-mix(in srgb, var(--accent) 42%, transparent);
-}
-.lab-w.hot .lab-lead {
-  opacity: 1;
 }
 .lab-fill-continuous .lab-lead {
   -webkit-mask-image: linear-gradient(

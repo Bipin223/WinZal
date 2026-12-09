@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, type Transition } from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue, useMotionValueEvent, useTransform, type Transition } from "motion/react";
 import { Drop, GearSix, Ghost, Lightning, PushPin } from "@phosphor-icons/react";
 import { FocusMoonIcon } from "../ui/glyphs";
 import { content, springs } from "../design/motion";
@@ -26,7 +26,7 @@ import { notifications } from "../notifications/store";
 import { DOCK_HEIGHT, HEADER_HEIGHT, geometry, openGeometry, type NotchGeometry } from "./geometry";
 import { HeaderButton, headerSlot } from "./header";
 import { ClockMeta, CompactClock } from "./ClockFace";
-import { LiveRightInset, ShapeHeight } from "./liveEdges";
+import { LiveRightInset, LiveSpread, ShapeHeight, ShapeWidth } from "./liveEdges";
 import { RECORDING_EXTRA, RECORDING_INSET, RecordingBadge, useRecording } from "./recording";
 import { sizeOverride } from "./size";
 import { lyricsTextWidth } from "../features/now-playing/lyricsWidth";
@@ -40,8 +40,9 @@ import { update } from "../lib/update";
 import { findTab, settingsTab, tabs, type NotchTab } from "./tabs";
 import { holdOpen, pinned, togglePin, useNotchState, type NotchStatus } from "./useNotchState";
 import { t } from "../i18n";
-import { formatTimeParts } from "../lib/format";
 import { useMinute } from "../lib/useMinute";
+import { useBatteryStatus } from "../features/overview/battery";
+import { BatteryMeter } from "../ui/BatteryMeter";
 import { timer } from "../features/timer/store";
 
 /** `#rrggbb` + alpha → `rgba(...)`; anything else is passed through untouched. */
@@ -147,6 +148,10 @@ export function Notch() {
   const timerState = timer.use();
   const timerDone = timerState.finished;
   const timerLive = timerState.endsAt !== null || timerDone;
+  // Any live row (running or finished) fades out while the notch is open so it
+  // cannot sit behind the tool view. A finished timer is the exception that
+  // still keeps its live state (and satellite) ready for the next close.
+  const timerShown = timerLive && status !== "open";
   const idleLine = displaySettings.idleStyle === "line";
   const alert = idleLine && timerDone;
   const visible = toolSettings.filter((t) => t.enabled).map((t) => findTab(t.id)).filter((t): t is NotchTab => !!t);
@@ -154,6 +159,8 @@ export function Notch() {
   // Hidden tool active (e.g. just disabled) → first visible one.
   const tab = tabId === settingsTab.id ? settingsTab : (visible.find((t) => t.id === tabId) ?? visible[0] ?? tabs[0]);
   const np = useNowPlaying();
+  // The closed pill's battery capsule. One shared poll (see overview/battery).
+  const clockBattery = useBatteryStatus();
   // The Discord pill uses the middle for the playing title; measure it so the
   // shape can grow to fit instead of truncating a movie name to a stub.
   useLayoutEffect(() => {
@@ -214,7 +221,7 @@ export function Notch() {
   const override = sizeOverride.use();
   const size = override?.tabId === tab.id ? override : tab.size;
   // Live activity shown in the closed notch (the idle line only lets the timer alarm through).
-  const shownLive = alertView ? null : idleLine ? (alert ? "timer" : null) : live.id;
+  const shownLive = alertView ? null : idleLine ? (alert ? "timer" : null) : status === "open" ? null : live.id;
   // The closed clock is optional and appears when no live activity owns the pill.
   const clockWeather = appearance.clockWeather;
   // Lyrics only make sense when the media pill is visible.
@@ -249,7 +256,10 @@ export function Notch() {
     ro.observe(el);
     report();
     return () => ro.disconnect();
-  }, [clockWeather, clockPill, alertView, idleLine, status]);
+    // The battery capsule and the period/date/weather each change the row's width;
+    // the observer covers them, and these keys cover a battery that appears or
+    // disappears (no battery, or the toggle) before the node exists.
+  }, [clockWeather, clockPill, alertView, idleLine, status, appearance.clockShowBattery, appearance.clockShowPeriod, appearance.clockShowDate, appearance.clockShowDay, appearance.clockShowWeather, appearance.clockClosedSize, clockBattery?.present, clockBattery?.percent]);
   // Screen recording gets its own chip at the right end of the closed pill.
   const { recording, since } = useRecording();
   const showRecording = recording && !idleLine && status !== "open" && !alertView;
@@ -325,12 +335,12 @@ export function Notch() {
   // The row is measured from the real clock face. The shape is exactly that
   // text plus 24 px (12 px per side) and optional Extra width; toggling date,
   // day or weather off shrinks it immediately instead of keeping a fixed floor.
-  // Use the measured row as soon as it exists. The old estimate is only for
-  // the first frame; keeping `max(measured, 206…)` was the hidden floor that
-  // stopped the pill from shrinking when date/day/weather were turned off.
+  // The 76 px minimum started as a flash guard for a bare "9:41"; it must stay
+  // under the smallest real row (time + battery badge ≈ 78 px), or the first
+  // frame - before the row is measured - clips the badge's right edge.
   const clockContent = measuredClockWidth > 0 ? measuredClockWidth : 206 + clockExtra;
   const clockShapeWidth =
-    Math.min(740, Math.max(76, clockContent + extraWidth + (status === "peek" ? 16 : 0))) +
+    Math.min(740, Math.max(70, clockContent + extraWidth + (status === "peek" ? 16 : 0))) +
     (showRecording ? RECORDING_EXTRA : 0);
   // Battery alerts get their own compact capsule instead of the resting pill.
   const CAPSULE_PILL_W = 112;
@@ -347,7 +357,7 @@ export function Notch() {
   // A running timer gets its own circle on the right whenever another live
   // activity owns the main pill (gaming, call, music).
   const timerSatellite =
-    timerLive && !idleLine && !alertView && status !== "open" && pillLive !== "timer";
+    timerShown && !idleLine && !alertView && pillLive !== "timer";
   // Call + music: a circular switch shows the other activity. It sits first on
   // the right; the timer moves one slot further right when both are present.
   const canSwap = !!call && !!np?.isPlaying && appearance.musicInPill;
@@ -553,7 +563,12 @@ export function Notch() {
             <LiveSlot id={status === "open" ? null : pillLive} recording={showRecording} extra={lyricsExtra} callExtra={callTitleExtra} widthExtra={lyricsPill ? 0 : appearance.islandWidth} height={lyricsPill ? appearance.lyricsPillHeight : appearance.islandHeight} systemWidth={systemWidth} restWidth={displayShape.w} />
           </LiveRightInset.Provider>
           {!alertView && clockWeather && !idleLine && (
-            <ClosedClock rowRef={clockRow} height={appearance.islandHeight} visible={!pillLive} shiftX={recordingShift} />
+            <ClosedClock
+              rowRef={clockRow}
+              height={appearance.islandHeight}
+              visible={!pillLive && status !== "open"}
+              shiftX={recordingShift}
+            />
           )}
           <AnimatePresence>
             {chargingView && <ChargingPulse key="charging" percent={charge.percent} />}
@@ -743,6 +758,9 @@ function ClosedClock({
   /** Resting closed height. Anchoring to this instead of inset-0 keeps the clock
    *  at its final spot while the notch springs open/closed around it. */
   height: number;
+  /** False while any live activity owns the pill (music/lyrics, call, gaming,
+   *  timer) or while the notch is open: the row is then not rendered at all, so
+   *  nothing can print through that pill's content. */
   visible?: boolean;
   shiftX?: number;
 }) {
@@ -750,29 +768,43 @@ function ClosedClock({
   const appearance = settings.use().appearance;
   const size = appearance.clockClosedSize;
   const smallSize = Math.max(8, Math.round(size * 0.66));
-  const { period } = formatTimeParts(now);
+  // The reference pill reads "11:58 PM  Tue · 8 Dec  21°  78": one-line faces
+  // draw the period right after the time (see CompactClock), the whole row then
+  // shares the clock's baseline, and the battery capsule sits at its end.
   // Clock-only mode: no date/day/weather. In that minimal state the period is
   // hidden too, so the pill can shrink to just the time.
   const extras = appearance.clockShowWeather || appearance.clockShowDate || appearance.clockShowDay;
-
-  // One-line faces share the baseline with PM and the weather; the two-line
-  // Stacked face keeps the side text centered against the block.
-  const baseline = appearance.clockStyle !== "stacked";
+  // Desktop PCs report no battery: never draw a fake empty capsule there.
+  const battery = useBatteryStatus();
+  const showBattery = appearance.clockShowBattery && !!battery?.present;
+  // The clock row is the closed pill's content: lay it out at the closed pill's
+  // own width (the shape's own spring-animated width) instead of stretching
+  // inside the open panel. It also follows the pill's dynamic left edge when a
+  // lyric line widens the island (LiveSpread), like the live activity does.
+  const shapeWidth = useContext(ShapeWidth);
+  const spread = useContext(LiveSpread);
+  const closedWidth = useTransform([shapeWidth, spread], ([w, s]: number[]) => Math.max(70, w - 2 * s - 2));
+  // Nothing else owns the row when `visible`, so the clock exists only then.
+  if (!visible) return null;
   return (
     <motion.div
       aria-hidden={!visible}
-      className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-center px-1 ${visible ? "transition-opacity duration-300" : "opacity-0"}`}
-      style={{ height }}
+      className="pointer-events-none absolute bottom-0 left-1/2 flex -translate-x-1/2 items-center justify-center overflow-clip px-1"
+      style={{ height, width: closedWidth }}
       initial={false}
       animate={{ x: -shiftX }}
       transition={springs.snappy}
     >
+      {/* One shared baseline: time, period, date/weather and the battery capsule
+          all sit on the clock's baseline, like the reference pill. (A baseline
+          aligned item with no text of its own rests on its bottom edge, which is
+          why the capsule needs no manual offset.) */}
       <div
         ref={rowRef}
-        className={`flex w-max shrink-0 ${baseline ? "items-baseline" : "items-center"} gap-2 whitespace-nowrap`}
+        className="flex w-max shrink-0 items-baseline gap-2 whitespace-nowrap"
         style={{ fontWeight: appearance.clockClosedWeight }}
       >
-        <span className={`flex min-w-0 ${baseline ? "items-baseline" : "items-center"} gap-1`}>
+        <span className="flex min-w-0 items-baseline gap-1">
           <span className="min-w-0 overflow-hidden tabular leading-none text-label" style={{ fontSize: `${size}px` }}>
             <CompactClock
               style={appearance.clockStyle}
@@ -781,15 +813,31 @@ function ClosedClock({
               height={appearance.islandHeight}
             />
           </span>
-          {extras && period && appearance.clockShowPeriod && (
-            <span className="shrink-0 text-label-3 leading-none" style={{ fontSize: `${smallSize}px` }}>
-              {period}
-            </span>
-          )}
         </span>
         {extras && (
-          <span className="flex shrink-0 items-baseline text-label-3 leading-none" style={{ fontSize: `${smallSize}px` }}>
+          <span
+            className="flex shrink-0 items-baseline whitespace-nowrap text-label-3 leading-none"
+            style={{ fontSize: `${smallSize}px` }}
+          >
             <ClockMeta now={now} compact />
+          </span>
+        )}
+        {showBattery && battery && (
+          // Bolt outside the capsule, right of the terminal: the number keeps the
+          // whole capsule so digits never get squeezed.
+          <span className="flex shrink-0 items-center gap-[2px] self-center">
+            <BatteryMeter
+              percent={battery.percent}
+              charging={battery.charging}
+              plugged={battery.plugged}
+              saver={battery.saver}
+              size="xs"
+              tone="default"
+              showBolt={false}
+            />
+            {(battery.charging || battery.plugged) && (
+              <Lightning size={9} weight="fill" className="text-label-2" aria-hidden />
+            )}
           </span>
         )}
       </div>
@@ -824,8 +872,11 @@ function Header({ title, onDragStart, onSilent }: { title: string; onDragStart: 
         </AnimatePresence>
       </div>
       <div className="flex items-center gap-1">
-        {/* Tools render here via <HeaderActions> (src/notch/header.tsx). The grid stacks old and new during a switch. */}
-        <div ref={(el) => headerSlot.set(el)} className="grid" />
+        {/* Tools render here via <HeaderActions> (src/notch/header.tsx). The grid stacks old and new during a switch.
+            It used to be a 30 px column (one icon wide), so a wider action such as the
+            Overview battery overflowed left over the title and clock. A flex child with
+            no width cap reserves exactly the widest action and pushes nothing sideways. */}
+        <div ref={(el) => headerSlot.set(el)} className="flex shrink-0 items-center" />
         <HeaderButton
           label={silent ? t("Silent mode off") : t("Silent mode")}
           active={silent}
@@ -990,8 +1041,14 @@ function useTransitionFor(status: NotchStatus, shape: NotchGeometry, smooth = fa
  * Quick drop: drag files over the notch and it opens on Shelf or Converter
  * (whichever was used last). A cancelled drag closes it again if it only opened for that.
  */
-function useQuickDrop(status: NotchStatus, open: () => void, dismiss: () => void) {
-  const openedByDrag = useRef(false);
+/** Tabs that take a drop themselves; the notch must not jump away from them. */
+const ACCEPTS_DROP = new Set(["shelf", "convert", "clipboard", "notes", "ask"]);
+
+/**
+ * Put something on the notch: any open tab stays put if it accepts drops,
+ * otherwise the notch opens on the last file tool.
+ */
+function useQuickDrop(status: NotchStatus, open: () => void, dismiss: () => void) {  const openedByDrag = useRef(false);
   const fileTool = useRef<"shelf" | "convert">("convert");
   const holding = useRef(false);
   const statusRef = useRef(status);
@@ -1018,7 +1075,12 @@ function useQuickDrop(status: NotchStatus, open: () => void, dismiss: () => void
             open();
           }
           const current = nav.get().tabId;
-          if (current !== "shelf" && current !== "convert") navigate(fileTool.current);
+          // Only jump when the notch was sitting on something unrelated. If the
+          // user is already on a tool that takes drops (Clipboard, Shelf,
+          // Converter, Note, Ask) the drop lands there instead of being hijacked.
+          if (!ACCEPTS_DROP.has(current)) {
+            navigate(fileTool.current);
+          }
         } else if (!dragging && holding.current) {
           // Drag over: dropped → stay open, cancelled → close again.
           holding.current = false;

@@ -9,14 +9,16 @@
 <meta name="keywords" content="WinZal, Dynamic Island Windows, Windows 11 Dynamic Island, Tauri Windows notch, synced lyrics Windows, Bipin Rizal, WinZal download">
 <meta name="author" content="Bipin Rizal">
 <meta name="robots" content="index, follow">
-<link rel="canonical" href="https://bipin223.github.io/WinZal/manual.html">
+<link rel="canonical" href="https://bipin223.github.io/WinZal/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="WinZal">
-<meta property="og:title" content="WinZal — Dynamic Island for Windows 10 & 11">
+<meta property="og:title" content="WinZal — Dynamic Island for Windows 10 &amp; 11">
 <meta property="og:description" content="Native Dynamic Island for Windows with live music, synced lyrics, gaming stats, Discord, encrypted vault, and liquid glass design.">
 <meta property="og:url" content="https://bipin223.github.io/WinZal/">
+<meta property="og:image" content="https://bipin223.github.io/WinZal/favicon.svg">
+<meta name="theme-color" content="#050507">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="WinZal — Dynamic Island for Windows 10 & 11">
+<meta name="twitter:title" content="WinZal — Dynamic Island for Windows 10 &amp; 11">
 <meta name="twitter:description" content="Native Dynamic Island for Windows with live music, synced lyrics, gaming stats, Discord, encrypted vault, and liquid glass design.">
 <script type="application/ld+json">
 {
@@ -29,7 +31,7 @@
   "url": "https://bipin223.github.io/WinZal/",
   "downloadUrl": "https://github.com/Bipin223/WinZal/releases/latest",
   "codeRepository": "https://github.com/Bipin223/WinZal",
-  "softwareVersion": "2.0.2",
+  "softwareVersion": "2.2.8",
   "author": {
     "@type": "Person",
     "name": "Bipin Rizal",
@@ -39,17 +41,472 @@
     "@type": "Offer",
     "price": "0",
     "priceCurrency": "USD"
-  }
+  },
+  "image": "https://bipin223.github.io/WinZal/favicon.svg"
 }
 </script>
-<meta http-equiv="refresh" content="0; url=manual.html">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#09090a;color:#f2f2f4;font:16px Inter,system-ui,sans-serif}a{color:#0a84ff}</style>
+<style>
+  :root {
+    --bg: #050507;
+    --card: #0f0f13;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --text: #f5f5f7;
+    --muted: #a1a1a6;
+    --muted-2: #6e6e73;
+    --pill: #0d0d0f;
+    --radius: 18px;
+    --max: 1080px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    line-height: 1.5;
+  }
+  a { color: inherit; text-decoration: none; }
+  img, svg { display: block; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+  /* ── Navbar ─────────────────────────────────────────────── */
+  .nav {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: rgba(5, 5, 7, 0.72);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner {
+    height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -0.02em; font-size: 15px; }
+  .brand svg { width: 24px; height: 24px; border-radius: 7px; }
+  .nav-links { display: flex; align-items: center; gap: 6px; }
+  .nav-links a { font-size: 13.5px; color: var(--muted); padding: 7px 11px; border-radius: 9px; transition: color .15s ease, background .15s ease; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-links a.cta {
+    background: var(--text); color: #050507; font-weight: 600; padding: 7px 15px; border-radius: 999px;
+    transition: opacity .15s ease, transform .1s ease;
+  }
+  .nav-links a.cta:hover { opacity: .9; }
+  .nav-links a.cta:active { transform: scale(.97); }
+
+  /* ── Hero ───────────────────────────────────────────────── */
+  .hero { padding: 88px 0 56px; text-align: center; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12px; color: var(--muted); letter-spacing: .01em;
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; margin-bottom: 22px;
+  }
+  .eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: #30d158; }
+  h1 {
+    margin: 0;
+    font-size: clamp(38px, 6.4vw, 68px);
+    line-height: 1.04;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+  }
+  .sub {
+    max-width: 620px; margin: 20px auto 0;
+    color: var(--muted); font-size: clamp(15px, 1.7vw, 18px); letter-spacing: -0.01em;
+  }
+  .cta-row { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 44px; padding: 0 22px; border-radius: 999px; font-size: 14.5px; font-weight: 600;
+    letter-spacing: -0.01em; border: 1px solid transparent;
+    transition: transform .12s ease, opacity .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .btn:active { transform: scale(.975); }
+  .btn-primary { background: var(--text); color: #050507; }
+  .btn-primary:hover { opacity: .92; }
+  .btn-ghost { background: transparent; color: var(--text); border-color: var(--line-strong); }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.04); }
+  .sub-note { margin-top: 14px; font-size: 12px; color: var(--muted-2); }
+  .sub-note a { color: var(--muted); border-bottom: 1px solid var(--line-strong); padding-bottom: 1px; }
+  .sub-note a:hover { color: var(--text); }
+
+  /* ── Interactive notch demo ─────────────────────────────── */
+  .stage { margin: 54px auto 0; max-width: 760px; }
+  .stage-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-2); margin-bottom: 12px; }
+  .desk {
+    position: relative;
+    min-height: 250px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background:
+      radial-gradient(120% 90% at 50% 0%, #151520 0%, #0a0a0d 55%, #07070a 100%);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    padding: 34px 16px;
+  }
+  .notch {
+    background: #000;
+    color: #fff;
+    border-radius: 999px;
+    box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    transition: width .42s cubic-bezier(.22, 1, .36, 1), height .42s cubic-bezier(.22, 1, .36, 1), border-radius .42s cubic-bezier(.22, 1, .36, 1);
+    overflow: hidden;
+    will-change: width, height;
+    user-select: none;
+  }
+  .notch.pill { height: 32px; width: 232px; border-radius: 999px; }
+  .notch.open { height: 208px; width: 520px; border-radius: 26px; }
+  .notch-inner { display: flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; gap: 10px; white-space: nowrap; }
+  .t-clock { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .t-clock .accent { color: #ff453a; }
+  .t-date { font-size: 11px; color: #8e8e93; font-weight: 600; letter-spacing: -0.01em; }
+  .t-weather { font-size: 11px; color: #8e8e93; font-weight: 600; display: flex; align-items: center; gap: 3px; }
+  .battery {
+    display: inline-flex; align-items: center; gap: 2px; margin-left: 2px;
+  }
+  .battery .body {
+    width: 22px; height: 12px; border-radius: 4px; background: #f4f4f6;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9.5px; font-weight: 800; color: #26262a; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;
+  }
+  .battery .tip { width: 1.5px; height: 4.5px; border-radius: 0 2px 2px 0; background: #f4f4f6; }
+  .bolt { width: 8px; height: 8px; fill: #a1a1a6; margin-left: 2px; }
+
+  /* expanded panel */
+  .panel { display: none; padding: 12px 16px 14px; }
+  .notch.open .panel { display: block; }
+  .notch.open .notch-inner { display: none; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .panel-title { font-size: 13px; font-weight: 600; color: #f5f5f7; }
+  .panel-tabs { display: flex; gap: 4px; }
+  .panel-tabs button {
+    font: inherit; font-size: 10.5px; font-weight: 600; color: #8e8e93; background: transparent;
+    border: 0; padding: 4px 9px; border-radius: 999px; cursor: pointer;
+  }
+  .panel-tabs button[aria-selected="true"] { background: rgba(255,255,255,.1); color: #fff; }
+  .panel-body { min-height: 132px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .cover {
+    width: 46px; height: 46px; border-radius: 10px; flex: none;
+    background: linear-gradient(135deg, #3a3a7a, #8a4dff 55%, #2a2a4a);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .track-title { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+  .track-artist { font-size: 11px; color: #8e8e93; margin-top: 1px; }
+  .lyric { margin-top: 14px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: #d1d1d6; }
+  .lyric .sung { color: #fff; }
+  .bar { margin-top: 14px; height: 4px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 42%; background: #f5f5f7; border-radius: inherit; }
+  .meta-line { display: flex; justify-content: space-between; font-size: 10px; color: #6e6e73; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+  .stat { background: #17171b; border-radius: 12px; padding: 10px 11px; }
+  .stat .k { font-size: 9.5px; color: #8e8e93; letter-spacing: .02em; text-transform: uppercase; }
+  .stat .v { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 10px; color: #8e8e93; font-weight: 600; }
+  .vault-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 12px; background: #17171b; margin-bottom: 7px;
+  }
+  .vault-row .n { font-size: 12.5px; font-weight: 600; }
+  .vault-row .u { font-size: 10.5px; color: #8e8e93; }
+  .torch {
+    font-size: 11px; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums;
+    background: rgba(255,255,255,.1); color: #fff; padding: 5px 9px; border-radius: 999px;
+  }
+  .hint { margin-top: 14px; font-size: 11.5px; color: var(--muted-2); }
+
+  /* ── Features ───────────────────────────────────────────── */
+  .section { padding: 76px 0; }
+  .section-head { max-width: 640px; }
+  .section-head h2 { margin: 0; font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -0.03em; line-height: 1.1; }
+  .section-head p { margin: 12px 0 0; color: var(--muted); font-size: 15px; }
+  .bento { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 34px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px;
+    transition: border-color .2s ease, transform .2s ease;
+  }
+  .card:hover { border-color: var(--line-strong); }
+  .card .icon {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); margin-bottom: 14px;
+    color: #d1d1d6;
+  }
+  .card h3 { margin: 0 0 7px; font-size: 16px; letter-spacing: -0.015em; }
+  .card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+  .card.wide { grid-column: span 2; }
+
+  /* ── Footer ─────────────────────────────────────────────── */
+  footer { border-top: 1px solid var(--line); padding: 30px 0 46px; margin-top: 20px; }
+  .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted-2); }
+  .foot a { color: var(--muted); }
+  .foot a:hover { color: var(--text); }
+  .foot-links { display: flex; gap: 16px; }
+
+  @media (max-width: 720px) {
+    .nav-links a:not(.cta) { display: none; }
+    .hero { padding: 60px 0 40px; }
+    .bento { grid-template-columns: 1fr; }
+    .card.wide { grid-column: span 1; }
+    .desk { min-height: 300px; padding: 20px 12px; }
+    .notch.open { width: min(94vw, 520px); height: 236px; }
+    .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .notch { transition: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
 </head>
 <body>
-<main style="text-align:center;max-width:520px;padding:24px">
-  <h1 style="margin:0 0 8px;font-size:24px">WinZal</h1>
-  <p style="margin:0 0 12px;color:#c7c7cc">A native Dynamic Island for Windows 10 &amp; 11 with live music, synced lyrics, gaming stats, Discord, and encrypted vault.</p>
-  <p>Opening the <a href="manual.html">WinZal manual</a>… · <a href="https://github.com/Bipin223/WinZal">GitHub Repository</a></p>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="./" aria-label="WinZal home">
+      <svg viewBox="0 0 1024 1024" aria-hidden="true">
+        <defs>
+          <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0a0a0b"/>
+          </linearGradient>
+          <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d1d1d6"/>
+          </linearGradient>
+        </defs>
+        <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#tile)"/>
+        <rect x="176" y="302" width="672" height="420" rx="52" fill="url(#screen)"/>
+        <rect x="352" y="344" width="244" height="72" rx="36" fill="#0d0d0f"/>
+        <circle cx="644" cy="380" r="34" fill="#0d0d0f"/>
+      </svg>
+      <span>WinZal</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="manual.html">Manual</a>
+      <a href="https://github.com/Bipin223/WinZal" target="_blank" rel="noopener">GitHub</a>
+      <a class="cta" id="nav-download" href="https://github.com/Bipin223/WinZal/releases/latest">Download</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Built with Tauri &amp; Rust · Windows 10 &amp; 11</span>
+    <h1>Dynamic Island for Windows.</h1>
+    <p class="sub">A native Windows 10 &amp; 11 notch built with Tauri &amp; Rust—live music &amp; synced lyrics, encrypted Vault, Gaming stats, Liquid Glass, and instant system controls.</p>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" id="hero-download" href="https://github.com/Bipin223/WinZal/releases/latest">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4L11 14.6V4a1 1 0 0 1 1-1Zm-7 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v1.5A1.5 1.5 0 0 1 18.5 22h-13A1.5 1.5 0 0 1 4 20.5V19a1 1 0 0 1 1-1Z"/></svg>
+        <span id="hero-download-label">Download for Windows</span>
+      </a>
+      <a class="btn btn-ghost" href="manual.html">Read Manual</a>
+    </div>
+    <p class="sub-note">Free &amp; open source · <span id="release-note">latest release on GitHub</span></p>
+
+    <div class="stage">
+      <div class="stage-label">Live preview — click the island</div>
+      <div class="desk">
+        <div class="notch pill" id="demo" role="button" tabindex="0" aria-expanded="false" aria-label="WinZal preview: press to expand">
+          <div class="notch-inner">
+            <span class="t-clock"><span class="accent" id="demo-h">1</span><span id="demo-rest">2:48</span></span>
+            <span class="t-date">Wed · 9 Dec</span>
+            <span class="t-weather">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.5 19a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6-1.5A4.25 4.25 0 0 1 17.75 19H6.5Z"/></svg>
+              15°
+            </span>
+            <span class="battery" aria-label="Battery 84%">
+              <span class="body">84</span><span class="tip"></span>
+            </span>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <span class="panel-title">WinZal</span>
+              <div class="panel-tabs" role="tablist" aria-label="Preview state">
+                <button role="tab" aria-selected="true" data-state="music">Music / Lyrics</button>
+                <button role="tab" aria-selected="false" data-state="overview">Overview</button>
+                <button role="tab" aria-selected="false" data-state="vault">Vault</button>
+              </div>
+            </div>
+            <div class="panel-body" id="panel-body">
+              <div class="row">
+                <span class="cover" aria-hidden="true"></span>
+                <span>
+                  <span class="track-title">Midnight City</span>
+                  <span class="track-artist">M83 · Saturdays = Youth</span>
+                </span>
+              </div>
+              <div class="lyric"><span class="sung">Waiting for the night</span> to come</div>
+              <div class="bar" aria-hidden="true"><i id="demo-progress"></i></div>
+              <div class="meta-line"><span>0:52</span><span>-3:10</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="hint">Click or press Enter to expand. Switch tabs to see the other states.</p>
+    </div>
+  </section>
+
+  <section class="section wrap" id="features">
+    <div class="section-head">
+      <h2>Everything lives in the pill.</h2>
+      <p>One glanceable surface on top of your screen—no window juggling, no tray clutter.</p>
+    </div>
+    <div class="bento">
+      <article class="card">
+        <div class="icon" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M9 18.5V6.2l11-2v11.1a2.6 2.6 0 1 1-2-2.53V7.3L11 8.5v8.5a2.6 2.6 0 1 1-2-2.53V18.5Z"/></svg>
+        </div>
+        <h3>Now Playing &amp; Synced Lyrics</h3>
+        <p>Live album art, Word / Continuous / Liquid / Apple Music Sing lyric animations with Devanagari and full Unicode support, tap-for-sessions and hold-for-output audio switching, and per-app volume.</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6.8 9.6V7.4a5.2 5.2 0 0 1 10.4 0v2.2h.6A3.2 3.2 0 0 1 21 12.8v6.4a3.2 3.2 0 0 1-3.2 3.2H6.2A3.2 3.2 0 0 1 3 19.2v-6.4a3.2 3.2 0 0 1 3.2-3.2h.6Zm2.7 0h5V7.4a2.5 2.5 0 1 0-5 0v2.2Z"/></svg>
+        </div>
+        <h3>Encrypted Vault</h3>
+        <p>Local DPAPI-encrypted passwords, API keys and tokens, plus 2FA TOTP codes—unlocked with a PIN or Windows Hello. Everything stays on your machine.</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">
+          <svg width="17" height="13" viewBox="0 0 26 14" fill="currentColor"><rect x="1" y="2" width="20" height="10" rx="5" opacity=".25"/><rect x="1" y="2" width="14" height="10" rx="5"/><rect x="23" y="5" width="2" height="4" rx="1" opacity=".6"/></svg>
+        </div>
+        <h3>Closed Pill &amp; Smart Satellites</h3>
+        <p>A glanceable clock, weather and compact battery capsule, a timer satellite when something else owns the pill, and a gaming FPS &amp; temperature overlay.</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.4c3.4 3.2 6.2 6.2 6.2 9.9A6.2 6.2 0 1 1 5.8 12.3c0-3.7 2.8-6.7 6.2-9.9Zm0 5.1a4.2 4.2 0 0 0-4.2 4.8 4.2 4.2 0 0 0 8.4 0A4.2 4.2 0 0 0 12 7.5Z" opacity=".85"/></svg>
+        </div>
+        <h3>Liquid Glass &amp; Native Speed</h3>
+        <p>Real-time adaptive Liquid Glass or matte Solid Dark, Presentation Mode privacy hiding, and a light Rust + WebView2 footprint that sips CPU.</p>
+      </article>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="wrap foot">
+    <span>© <span id="year">2026</span> WinZal · Built by Bipin Rizal</span>
+    <span class="foot-links">
+      <a href="manual.html">Manual</a>
+      <a href="https://github.com/Bipin223/WinZal" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Bipin223/WinZal/releases/latest">Releases</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // ── Live pill preview ────────────────────────────────────
+  var notch = document.getElementById("demo");
+  var tabs = document.querySelectorAll(".panel-tabs button");
+  var body = document.getElementById("panel-body");
+
+  var STATES = {
+    music: '<div class="row"><span class="cover" aria-hidden="true"></span><span><span class="track-title">Midnight City</span><span class="track-artist">M83 · Saturdays = Youth</span></span></div>' +
+      '<div class="lyric"><span class="sung">Waiting for the night</span> to come</div>' +
+      '<div class="bar" aria-hidden="true"><i></i></div>' +
+      '<div class="meta-line"><span>0:52</span><span>-3:10</span></div>',
+    overview: '<div class="stat-grid">' +
+      '<div class="stat"><span class="k">FPS</span><span class="v">144</span></div>' +
+      '<div class="stat"><span class="k">GPU</span><span class="v">61<small>°C</small></span></div>' +
+      '<div class="stat"><span class="k">CPU</span><span class="v">22<small>%</small></span></div>' +
+      '</div>' +
+      '<div class="stat-grid" style="margin-top:8px">' +
+      '<div class="stat"><span class="k">Wi-Fi</span><span class="v" style="font-size:13px">Home</span></div>' +
+      '<div class="stat"><span class="k">Power</span><span class="v" style="font-size:13px">Balanced</span></div>' +
+      '<div class="stat"><span class="k">Glim</span><span class="v" style="font-size:13px">Off</span></div>' +
+      '</div>',
+    vault: '<div class="vault-row"><span><span class="n">GitHub</span><br><span class="u">linus@hey.com</span></span><span class="torch">846 291</span></div>' +
+      '<div class="vault-row"><span><span class="n">Router</span><br><span class="u">admin</span></span><span style="font-size:11px;color:#6e6e73">••••••••</span></div>' +
+      '<div class="vault-row"><span><span class="n">Steam</span><br><span class="u">l4_player</span></span><span style="font-size:11px;color:#6e6e73">••••••••</span></div>'
+  };
+
+  function setTab(name) {
+    tabs.forEach(function (t) {
+      t.setAttribute("aria-selected", t.dataset.state === name ? "true" : "false");
+    });
+    body.innerHTML = STATES[name] || STATES.music;
+  }
+
+  function toggle(open) {
+    var next = typeof open === "boolean" ? open : !notch.classList.contains("open");
+    notch.classList.toggle("open", next);
+    notch.classList.toggle("pill", !next);
+    notch.setAttribute("aria-expanded", next ? "true" : "false");
+  }
+
+  notch.addEventListener("click", function (e) {
+    if (e.target.closest(".panel-tabs")) return;
+    toggle();
+  });
+  notch.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggle();
+    }
+    if (e.key === "Escape") toggle(false);
+  });
+
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function (e) {
+      e.stopPropagation();
+      setTab(t.dataset.state);
+    });
+  });
+
+  // Live clock in the pill, matching the real app's format.
+  function tick() {
+    var d = new Date();
+    var h = d.getHours();
+    var m = String(d.getMinutes()).padStart(2, "0");
+    var H = document.getElementById("demo-h");
+    var REST = document.getElementById("demo-rest");
+    if (!H || !REST) return;
+    H.textContent = String(h % 12 || 12);
+    REST.textContent = ":" + m;
+  }
+  tick();
+  setInterval(tick, 15000);
+  document.getElementById("year").textContent = String(new Date().getFullYear());
+
+  // ── Latest release (with graceful fallback) ──────────────
+  var heroLabel = document.getElementById("hero-download-label");
+  var note = document.getElementById("release-note");
+  var FALLBACK = "https://github.com/Bipin223/WinZal/releases/latest";
+
+  fetch("https://api.github.com/repos/Bipin223/WinZal/releases/latest", {
+    headers: { Accept: "application/vnd.github+json" }
+  })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("http " + r.status)); })
+    .then(function (rel) {
+      var tag = rel.tag_name || rel.name || "";
+      var exe = (rel.assets || []).filter(function (a) {
+        return /\.(exe|msi)$/i.test(a.name);
+      })[0];
+      var url = exe ? exe.browser_download_url : FALLBACK;
+      ["hero-download", "nav-download"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.href = url;
+      });
+      if (heroLabel && tag) heroLabel.textContent = "Download for Windows " + tag;
+      if (note) {
+        note.innerHTML = tag
+          ? '<a href="' + url + '" rel="noopener">' + tag + '</a> · free &amp; open source'
+          : "free &amp; open source";
+      }
+    })
+    .catch(function () {
+      // Rate limited or offline: the buttons already point at /releases/latest.
+    });
+})();
+</script>
 </body>
 </html>

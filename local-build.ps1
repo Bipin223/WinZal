@@ -96,6 +96,24 @@ Copy-Item $targetExe $installedExe -Force
 Write-Host "Updated $installedExe" -ForegroundColor Green
 Write-Host "Backup: $backup"
 
+# Verify the swap really happened: the installed exe must be the file we just
+# built, and it must be newer than every source file that went into it.
+$builtHash = (Get-FileHash $targetExe -Algorithm SHA256).Hash
+$installedHash = (Get-FileHash $installedExe -Algorithm SHA256).Hash
+if ($builtHash -ne $installedHash) {
+    throw "Install failed: $installedExe does not match the freshly built exe."
+}
+$srcDir = Join-Path $root "src"
+$installedTime = (Get-Item $installedExe).LastWriteTime
+$stale = Get-ChildItem $srcDir -Recurse -Include *.ts,*.tsx,*.css |
+    Where-Object { $_.LastWriteTime -gt $installedTime }
+if ($stale) {
+    Write-Host "WARNING: source changed after this build; rebuild to be current:" -ForegroundColor Yellow
+    $stale | Select-Object -First 5 | ForEach-Object { Write-Host "  $($_.Name)" }
+} else {
+    Write-Host "Verified: installed exe matches this build and is newer than src." -ForegroundColor Green
+}
+
 if (-not $NoStart) {
     Start-Process -FilePath $installedExe
     Write-Host "Relaunched WinZal." -ForegroundColor Green

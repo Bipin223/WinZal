@@ -14,12 +14,23 @@ import { isNative } from "./native";
  * `dragging` drives the notch (opens the Shelf), `dropped` holds the paths
  * the Shelf takes and then clears.
  */
-export const drop = createStore<{ dragging: boolean; dropped: string[] | null }>({ dragging: false, dropped: null });
+export const drop = createStore<{ dragging: boolean; dropped: string[] | null; text: string | null }>({
+  dragging: false,
+  dropped: null,
+  text: null,
+});
 
 export function takeDropped(): string[] | null {
   const paths = drop.get().dropped;
   if (paths) drop.set((s) => ({ ...s, dropped: null }));
   return paths;
+}
+
+/** Text dragged in from another app (Notepad, a browser selection, ...). */
+export function takeDroppedText(): string | null {
+  const text = drop.get().text;
+  if (text) drop.set((s) => ({ ...s, text: null }));
+  return text;
 }
 
 /**
@@ -31,7 +42,7 @@ export async function pasteFiles(): Promise<boolean> {
     ? await invoke<string[]>("clipboard_paste_files").catch(() => [])
     : [`C:\\Users\\Demo\\Pictures\\Notch\\Pasted ${new Date().toLocaleTimeString("en-GB").replaceAll(":", "-")}.png`];
   if (paths.length === 0) return false;
-  drop.set({ dragging: false, dropped: paths });
+  drop.set({ dragging: false, dropped: paths, text: null });
   return true;
 }
 
@@ -56,6 +67,33 @@ const bridge = (): WebViewBridge | undefined =>
 
 let started = false;
 
+/**
+ * True while a native drag-out owns the mouse. WinZal's own drag can be reported
+ * back as an incoming OS drop on our window, which used to hand the path to the
+ * Converter and jump the notch there. Ignore those.
+ */
+let draggingOut = false;
+
+export function beginDragOut() {
+  draggingOut = true;
+  window.clearTimeout(beginDragOut.timer);
+  beginDragOut.timer = window.setTimeout(() => {
+    draggingOut = false;
+  }, 15_000);
+}
+beginDragOut.timer = 0;
+
+export function endDragOut() {
+  draggingOut = false;
+  window.clearTimeout(beginDragOut.timer);
+}
+
+const isInternalDrag = (e?: DragEvent) => {
+  if (draggingOut) return true;
+  const types = e?.dataTransfer ? [...e.dataTransfer.types] : [];
+  return types.includes("application/x-winzal-clip");
+};
+
 export function startDropListener() {
   if (started) return;
   started = true;
@@ -66,16 +104,29 @@ export function startDropListener() {
     void getCurrentWebview().onDragDropEvent((event) => {
       const payload = event.payload;
       if (payload.type === "enter" || payload.type === "over") {
+        if (draggingOut) return;
         drop.set((s) => ({ ...s, dragging: true }));
       } else if (payload.type === "drop") {
-        drop.set({ dragging: false, dropped: payload.paths });
+        if (draggingOut) return;
+        drop.set({ dragging: false, dropped: payload.paths, text: null });
       } else if (payload.type === "leave") {
         drop.set((s) => ({ ...s, dragging: false }));
       }
     });
-    void listen<string[]>("notch://drop", ({ payload }) => drop.set({ dragging: false, dropped: payload }));
+    void listen<string[]>("notch://drop", ({ payload }) => {
+      if (draggingOut) return;
+      drop.set({ dragging: false, dropped: payload, text: null });
+    });
+    // Plain-text drops (a selection dragged out of another app).
+    void listen<string>("notch://drop-text", ({ payload }) => {
+      if (draggingOut) return;
+      drop.set({ dragging: false, dropped: null, text: payload });
+    });
     // Native OLE target: the notch opens as soon as files enter, before the drop.
-    void listen("notch://drop-enter", () => drop.set((s) => ({ ...s, dragging: true })));
+    void listen("notch://drop-enter", () => {
+      if (draggingOut) return;
+      drop.set((s) => ({ ...s, dragging: true }));
+    });
     void listen("notch://drop-leave", () => drop.set((s) => ({ ...s, dragging: false })));
     // WebView2 may create its child HWNDs just after setup; register once the page
     // is up so the native target also covers them.
@@ -84,38 +135,55 @@ export function startDropListener() {
     window.setTimeout(install, 1500);
   }
 
-  // HTML5 drag. Only files count, not selected text.
+  // HTML5 drag: files and plain text both count. A text selection dragged out
+  // of Notepad or a browser lands in drop.text; the active text field picks it
+  // up, otherwise the Shelf keeps it as a text item.
   let depth = 0;
   const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  const hasText = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("text/plain");
+  const relevant = (e: DragEvent) => hasFiles(e) || hasText(e);
   const stop = (e: DragEvent) => {
-    if (!hasFiles(e)) return;
+    if (!relevant(e)) return false;
     e.preventDefault();
     e.stopPropagation();
+    return true;
   };
   window.addEventListener("dragenter", (e) => {
-    if (!hasFiles(e)) return;
-    stop(e);
-    depth++;
-    drop.set((s) => ({ ...s, dragging: true }));
+    if (!stop(e)) return;
+    if (!isInternalDrag(e)) {
+      depth++;
+      drop.set((s) => ({ ...s, dragging: true }));
+    }
   });
   window.addEventListener("dragleave", (e) => {
-    if (!hasFiles(e)) return;
-    stop(e);
+    if (!stop(e)) return;
     depth = Math.max(0, depth - 1);
     if (depth === 0) drop.set((s) => ({ ...s, dragging: false }));
   });
   window.addEventListener("dragover", (e) => {
-    if (hasFiles(e)) {
+    if (relevant(e)) {
       // Required, otherwise the browser refuses the drop and shows a "no" cursor.
       e.preventDefault();
       e.dataTransfer!.dropEffect = "copy";
     }
   });
   window.addEventListener("drop", (e) => {
-    if (!hasFiles(e)) return;
-    stop(e);
+    // Dragging an item out of WinZal (Clipboard tile) must never be treated as
+    // an incoming drop: that is what sent the notch to the Converter.
+    if (isInternalDrag(e)) {
+      draggingOut = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (!stop(e)) return;
     depth = 0;
     const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length === 0) {
+      const text = e.dataTransfer?.getData("text/plain") ?? "";
+      drop.set({ dragging: false, dropped: null, text: text.trim() ? text : null });
+      return;
+    }
     const webview = bridge();
     if (webview?.postMessageWithAdditionalObjects) {
       // Paths come back asynchronously as "notch://drop".
@@ -130,6 +198,6 @@ export function startDropListener() {
     // Some WebView2 builds expose the native path on File objects. Only use it
     // when it looks like a real Windows path; never invent a fake one.
     const paths = files.map((f) => (f as File & { path?: string }).path).filter((p): p is string => !!p && /^[a-zA-Z]:[\\/]/.test(p));
-    drop.set({ dragging: false, dropped: paths.length ? paths : null });
+    drop.set({ dragging: false, dropped: paths.length ? paths : null, text: null });
   });
 }

@@ -1178,6 +1178,7 @@ function Performance() {
           />
         </Row>
         <FpsUnlockRow />
+        <PowerModesRow />
       </Group>
     </>
   );
@@ -1403,6 +1404,29 @@ function Alarm() {
 }
 
 /** FPS without admin: a tiny elevated helper owns the ETW session. */
+function PowerModesRow() {
+  const s = settings.use();
+  const modes = s.gaming.powerModes ?? "loq";
+  const loq = modes === "loq";
+  return (
+    <Row
+      label={t("Power modes")}
+      status={loq ? t("Loq: Saver, Balanced, Best performance and Custom") : t("Universal: the Windows modes only")}
+    >
+      <Segmented
+        id="performance-power-modes"
+        size="sm"
+        value={modes}
+        onChange={(value) => updateSettings({ gaming: { ...s.gaming, powerModes: value as "universal" | "loq" } })}
+        options={[
+          { value: "loq", label: "LOQ" },
+          { value: "universal", label: t("Universal") },
+        ]}
+      />
+    </Row>
+  );
+}
+
 function FpsUnlockRow() {
   const [state, setState] = useState<"idle" | "busy" | "ok" | "relogin" | "cancelled" | "failed">("idle");
   // Keep the row unlocked after closing Settings while the helper is still alive.

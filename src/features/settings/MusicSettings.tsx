@@ -41,12 +41,10 @@ export function MusicSettings() {
     { value: "apple", label: t("Apple Music") },
     { value: "fill", label: "Word fill sweep" },
     { value: "continuous-fill", label: "Continuous sweep" },
-    { value: "glitch", label: "Glitch scramble" },
     { value: "liquid", label: "Liquid fill" },
     { value: "spot", label: "Spotlight" },
     { value: "spark", label: "Spark" },
     { value: "orbit", label: "Orbit" },
-    { value: "ambient", label: "Ambient" },
   ];
 
   return (

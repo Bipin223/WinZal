@@ -83,6 +83,15 @@ export interface DroppedFile {
   size: number;
 }
 
+/**
+ * A shelf item can also be a plain-text snippet dragged in from another app.
+ * It has no path, so nothing is written to disk: the text lives in memory only.
+ */
+export interface DroppedText {
+  text: string;
+  name: string;
+}
+
 export interface ConvertResult {
   input: string;
   output: string | null;
@@ -583,7 +592,8 @@ export interface GlimState {
 const mockVolume: VolumeState = { level: 0.42, muted: false };
 const mockFocus: FocusState = { active: false, kind: "focus" };
 let mockNotificationSound = true;
-let mockWindowsBanners = false;
+/** Browser-mode stand-in for the per-app notification switch. */
+const mockAppNotifications = new Map<string, boolean>();let mockWindowsBanners = false;
 const mockBrightness: BrightnessState = { level: 70, supported: true };
 const mockNetwork: NetworkState = { connected: true, wifi: true, name: "Home", enabled: true };
 const mockBluetooth: BluetoothState = { available: true, on: false };
@@ -766,6 +776,14 @@ export const systemControls = {
   setNotificationSound: (enabled: boolean): Promise<boolean> => {
     if (isNative) return invoke<boolean>("notification_sound_set", { enabled });
     mockNotificationSound = enabled;
+    return Promise.resolve(enabled);
+  },
+  /** Per-app notification switch, e.g. `discord`. Absent app -> null. */
+  appNotifications: (app: string): Promise<boolean | null> =>
+    isNative ? invoke<boolean | null>("app_notifications_get", { app }).catch(() => null) : Promise.resolve(mockAppNotifications.get(app) ?? true),
+  setAppNotifications: (app: string, enabled: boolean): Promise<boolean> => {
+    if (isNative) return invoke<boolean>("app_notifications_set", { app, enabled });
+    mockAppNotifications.set(app, enabled);
     return Promise.resolve(enabled);
   },
   windowsBanners: (): Promise<boolean> =>

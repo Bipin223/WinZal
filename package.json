@@ -11,6 +11,7 @@
     "build": "tsc -b && vite build",
     "bump": "node scripts/bump.mjs",
     "typecheck": "tsc -b",
+    "test:lyrics": "node --experimental-strip-types --test scripts/lyric-timing.test.ts",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -137,6 +137,61 @@ pub fn clipboard_mode(mode: &str, app: AppHandle, state: State<'_, ClipboardStat
     }
 }
 
+/// Copies an entry and returns a temp PNG path when it is an image.
+///
+/// Dragging an image to another app needs a *file*: a text drag payload cannot
+/// carry a bitmap, so Discord (and anything else) ignores it. The PNG is
+/// re-written to a temp path on each drag so the drag source can offer it as a
+/// real file, exactly like dragging from Explorer.
+#[tauri::command]
+pub fn clipboard_drag_file(id: u64, state: State<'_, ClipboardState>) -> Result<Option<String>, String> {
+    let entries = state.entries.lock().unwrap();
+    let index = entries.iter().position(|e| e.id == id).ok_or("Entry not found")?;
+    match &entries[index].content {
+        Content::Image(img) => {
+            let dir = drag_dir();
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let path = dir.join(format!("WinZal image {}.png", local_stamp()));
+            std::fs::write(&path, &img.png).map_err(|e| e.to_string())?;
+            Ok(Some(path.display().to_string()))
+        }
+        // A link/text has no file; it is dragged as text instead.
+        Content::Text(_) => Ok(None),
+        // Files: hand over the real paths so a multi-file drag stays multi.
+        Content::Files(files) => Ok(files.first().map(|p| p.display().to_string())),
+    }
+}
+
+/// Multi-file variant: every path for a files entry (folders included).
+#[tauri::command]
+pub fn clipboard_drag_files(id: u64, state: State<'_, ClipboardState>) -> Vec<String> {
+    let entries = state.entries.lock().unwrap();
+    let Some(entry) = entries.iter().find(|e| e.id == id) else {
+        return Vec::new();
+    };
+    match &entry.content {
+        Content::Files(files) => files.iter().map(|p| p.display().to_string()).collect(),
+        Content::Image(img) => {
+            let dir = drag_dir();
+            if std::fs::create_dir_all(&dir).is_err() {
+                return Vec::new();
+            }
+            let path = dir.join(format!("WinZal image {}.png", local_stamp()));
+            if std::fs::write(&path, &img.png).is_err() {
+                return Vec::new();
+            }
+            vec![path.display().to_string()]
+        }
+        Content::Text(_) => Vec::new(),
+    }
+}
+
+/// Temp folder for drag payloads. Reused so it never grows without bound:
+/// each drag overwrites its own file names.
+fn drag_dir() -> PathBuf {
+    std::env::temp_dir().join("WinZal").join("drag")
+}
+
 #[tauri::command]
 pub fn clipboard_copy(id: u64, app: AppHandle, state: State<'_, ClipboardState>) -> Result<(), String> {
     {

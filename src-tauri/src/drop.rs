@@ -24,6 +24,10 @@ use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::EnumChildWindows;
 
+/// Clipboard format id for plain text (OLE defines it as 13; not re-exported
+/// by every windows-rs version).
+const CF_UNICODETEXT_ID: u16 = 13;
+
 /// Message the frontend sends with the files (see `src/platform/drop.ts`).
 const MESSAGE: &str = "notch-drop";
 
@@ -103,7 +107,15 @@ struct NativeDrop {
 
 impl NativeDrop {
     fn can_drop(data: Ref<'_, IDataObject>) -> bool {
-        unsafe { hdrop(data).is_some() }
+        // Files OR plain text (e.g. a selection dragged out of Notepad/Chrome).
+        // `Ref` is already a borrowed COM object here, so `as_ref` needs no unsafe.
+        let Some(object) = data.as_ref() else {
+            return false;
+        };
+        if unsafe { hdrop_object(object) }.is_some() {
+            return true;
+        }
+        unsafe { has_text(object) }
     }
 }
 
@@ -147,14 +159,26 @@ impl IDropTarget_Impl for NativeDrop_Impl {
     ) -> windows::core::Result<()> {
         let was_valid = self.valid.replace(false);
         let mut files = Vec::new();
-        if let Some(hdrop) = unsafe { hdrop(data) } {
-            unsafe { drag_paths(hdrop, &mut files) };
-            unsafe { DragFinish(hdrop) };
+        let mut text: Option<String> = None;
+        // `Ref` can hand us a borrowed object; it must be borrowed once and used
+        // for both the file and the text lookup.
+        if let Some(object) = data.as_ref() {
+            if let Some(hdrop) = unsafe { hdrop_object(object) } {
+                unsafe { drag_paths(hdrop, &mut files) };
+                unsafe { DragFinish(hdrop) };
+            }
+            // Text drags (a selection from another app) arrive as CF_UNICODETEXT.
+            if files.is_empty() {
+                text = unsafe { drop_text(object) };
+            }
         }
-        unsafe { *effect = if was_valid && !files.is_empty() { DROPEFFECT_COPY } else { DROPEFFECT_NONE } };
-        trace(&format!("native Drop files={} valid={was_valid}", files.len()));
+        let delivered = !files.is_empty() || text.is_some();
+        unsafe { *effect = if was_valid && delivered { DROPEFFECT_COPY } else { DROPEFFECT_NONE } };
+        trace(&format!("native Drop files={} text={} valid={was_valid}", files.len(), text.is_some()));
         if !files.is_empty() {
             let _ = self.window.emit("notch://drop", files);
+        } else if let Some(text) = text {
+            let _ = self.window.emit("notch://drop-text", text);
         } else if was_valid {
             let _ = self.window.emit("notch://drop-leave", ());
         }
@@ -162,8 +186,50 @@ impl IDropTarget_Impl for NativeDrop_Impl {
     }
 }
 
+/// True when the data object carries plain text (CF_UNICODETEXT).
+unsafe fn has_text(data: &IDataObject) -> bool {
+    let format = FORMATETC {
+        cfFormat: CF_UNICODETEXT_ID,
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as u32,
+    };
+    unsafe { data.GetData(&format) }.is_ok()
+}
+
+/// Reads CF_UNICODETEXT out of a drop. Comments/paths may also carry `file://`
+/// URLs from browsers; those are reduced to their path or URL as-is.
+unsafe fn drop_text(data: &IDataObject) -> Option<String> {
+    let format = FORMATETC {
+        cfFormat: CF_UNICODETEXT_ID,
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as u32,
+    };
+    let medium = unsafe { data.GetData(&format) }.ok()?;
+    if medium.u.hGlobal.0.is_null() {
+        return None;
+    }
+    // HGLOBAL is a pointer to the text; it is NUL-terminated UTF-16.
+    let ptr = medium.u.hGlobal.0 as *const u16;
+    let mut len = 0usize;
+    while unsafe { *ptr.add(len) } != 0 && len < 64 * 1024 {
+        len += 1;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let text = String::from_utf16_lossy(slice);
+    let text = text.trim_matches('\u{0}').trim().to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 /// Returns the HDROP if the data object contains files. The caller owns it.
-unsafe fn hdrop(data: Ref<'_, IDataObject>) -> Option<HDROP> {
+unsafe fn hdrop_object(data: &IDataObject) -> Option<HDROP> {
     let format = FORMATETC {
         cfFormat: CF_HDROP.0,
         ptd: std::ptr::null_mut(),
@@ -171,7 +237,7 @@ unsafe fn hdrop(data: Ref<'_, IDataObject>) -> Option<HDROP> {
         lindex: -1,
         tymed: TYMED_HGLOBAL.0 as u32,
     };
-    let medium = unsafe { data.as_ref()?.GetData(&format) }.ok()?;
+    let medium = unsafe { data.GetData(&format) }.ok()?;
     Some(HDROP(unsafe { medium.u.hGlobal.0 } as _))
 }
 

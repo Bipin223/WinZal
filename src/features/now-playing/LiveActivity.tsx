@@ -165,7 +165,7 @@ function FadeBox({ children, fade = true }: { children: ReactNode; fade?: boolea
   return (
     <div
       ref={box}
-      className="relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
+      className="relative flex h-full min-w-0 flex-1 items-center justify-center overflow-x-hidden overflow-y-visible py-[3px] -my-[3px]"
       style={
         fade && over
           ? {
@@ -199,19 +199,16 @@ type LyricLineProps = {
 /**
  * Crossfades the outgoing line into the incoming one. Both layers are
  * absolutely positioned inside the text bay, so the swap never re-lays out the
- * pill. Ambient gets a longer, softer fall; the other effects keep a quick fade.
+ * pill. Other effects keep a quick fade.
  */
 export function LyricSwap(props: LyricLineProps) {
-  const ambient = props.animation === "ambient";
   const isApple = props.animation === "apple";
   const apple = isApple || props.animation === "swipe";
-  const exit = ambient
-    ? { opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.3, ease: [0.4, 0, 0.2, 1] as const } }
-    : isApple
-      ? { opacity: 0, y: -12, scale: 0.93, filter: "blur(2.2px)", transition: { duration: 0.24, ease: [0.4, 0, 0.2, 1] as const } }
-      : apple
-        ? { opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] as const } }
-        : { opacity: 0, y: -2, transition: { duration: 0.1, ease: [0.4, 0, 1, 1] as const } };
+  const exit = isApple
+    ? { opacity: 0, y: -12, scale: 0.93, filter: "blur(2.2px)", transition: { duration: 0.24, ease: [0.4, 0, 0.2, 1] as const } }
+    : apple
+      ? { opacity: 0, y: -8, scale: 0.97, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] as const } }
+      : { opacity: 0, y: -2, transition: { duration: 0.1, ease: [0.4, 0, 1, 1] as const } };
   return (
     <div data-lyric-color={props.fillColor ?? "white"} className="lyr-color-root relative flex h-full w-full items-center justify-center">
       <AnimatePresence initial={false}>
@@ -223,18 +220,14 @@ export function LyricSwap(props: LyricLineProps) {
               ? { opacity: 0, y: 12, scale: 0.95, filter: "blur(1.4px)" }
               : apple
                 ? { opacity: 0, y: 10, scale: 0.94 }
-                : ambient
-                  ? { opacity: 0, y: 3 }
-                  : { opacity: 0.92, y: 2 }
+                : { opacity: 0.92, y: 2 }
           }
           animate={
             isApple
               ? { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transition: springs.lyrics }
               : apple
                 ? { opacity: 1, y: 0, scale: 1, transition: springs.lyrics }
-                : ambient
-                  ? { opacity: 1, y: 0, transition: { duration: 0.38, ease: [0.23, 1, 0.32, 1] as const } }
-                  : { opacity: 1, y: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] as const } }
+                : { opacity: 1, y: 0, transition: { duration: 0.1, ease: [0.23, 1, 0.32, 1] as const } }
           }
           exit={exit}
           style={apple ? { transformOrigin: "50% 90%" } : undefined}
@@ -328,6 +321,7 @@ function LyricLine({
                 np={np}
                 keepRevealed={keepRevealed}
                 fillColor={fillColor}
+                lineKey={index}
               />
             )}
           </LyricText>

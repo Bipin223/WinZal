@@ -7,6 +7,7 @@ import { Notch } from "./notch/Notch";
 import { DesktopMock } from "./dev/DesktopMock";
 import { isNative } from "./platform/native";
 import { startDropListener } from "./platform/drop";
+import { useTextDropTarget } from "./platform/textDrop";
 import { systemControls, type PowerMode } from "./platform/services";
 import { clipboard } from "./platform/clipboard";
 import { settings } from "./settings/store";
@@ -72,11 +73,12 @@ void listen("notch://power-cycle", async () => {
   try {
     const state = await systemControls.energy();
     const highAvailable = state.plugged && !state.batterySaver;
+    const customAvailable = settings.get().gaming.powerModes !== "universal";
     const modes: PowerMode[] = [
       "saver",
       "balanced",
       ...(highAvailable ? (["max"] as PowerMode[]) : []),
-      ...(highAvailable && state.custom ? (["custom"] as PowerMode[]) : []),
+      ...(highAvailable && state.custom && customAvailable ? (["custom"] as PowerMode[]) : []),
     ];
     const index = modes.indexOf(state.scheme);
     const next = modes[(index + 1) % modes.length] ?? modes[0];
@@ -179,6 +181,8 @@ createRoot(document.getElementById("root")!).render(
 /** Applies the global motion intensity to Motion and the CSS layer. */
 function Root() {
   const s = settings.use();
+  // Dragged text lands in a focused field instead of the Shelf.
+  useTextDropTarget();
   const motion = s.appearance.motion;
   setMotionScale(motion / 100);
   setMotionStyle(s.appearance.motionStyle);

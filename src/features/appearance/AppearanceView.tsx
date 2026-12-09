@@ -1,11 +1,12 @@
 import { useId, type ReactNode } from "react";
 import { motion } from "motion/react";
-import { ArrowCounterClockwise, Plus } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Lightning, Plus } from "@phosphor-icons/react";
 import { springs } from "../../design/motion";
 import { settings, updateSettings, type Settings } from "../../settings/store";
 import { Segmented, Slider, Switch } from "../../ui/controls";
 import { SelectedDot } from "../../ui/SelectedDot";
 import { ColorPickerPanel } from "../../ui/ColorPicker";
+import { BatteryMeter } from "../../ui/BatteryMeter";
 import { t } from "../../i18n";
 import { ClockFace, CompactClock } from "../../notch/ClockFace";
 import { ClockStylePicker } from "../../notch/ClockStylePicker";
@@ -37,6 +38,7 @@ const DEFAULTS: Appearance = {
   clockShowDate: true,
   clockShowDay: true,
   clockShowPeriod: true,
+  clockShowBattery: true,
   clockAccentFirstDigit: true,
   musicInPill: true,
   clockAccent: "#ff453a",
@@ -152,6 +154,14 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
                           </span>
                         )}
                       </span>
+                      {/* Same component and props as the live pill, so the preview
+                          always matches it exactly (compact 22x12, dark number). */}
+                      {a.clockShowBattery && (
+                        <span className="flex shrink-0 items-center gap-[2px]">
+                          <BatteryMeter percent={84} size="xs" tone="default" showBolt={false} />
+                          <Lightning size={9} weight="fill" className="text-label-2" aria-hidden />
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -226,6 +236,7 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
                         <span className="text-label-3">{t("Always shown")}</span>
                       </div>
                       <ToggleRow label={t("Weather")} checked={a.clockShowWeather} onChange={(clockShowWeather) => set({ clockShowWeather })} />
+                      <ToggleRow label={t("Battery")} checked={a.clockShowBattery} onChange={(clockShowBattery) => set({ clockShowBattery })} />
                       <ToggleRow label={t("Date")} checked={a.clockShowDate} onChange={(clockShowDate) => set({ clockShowDate })} />
                       <ToggleRow label={t("Day")} checked={a.clockShowDay} onChange={(clockShowDay) => set({ clockShowDay })} />
                     </>
@@ -414,6 +425,7 @@ export function AppearanceView({ mode = "appearance", extra }: { mode?: "appeara
               clockShowDate: a.clockShowDate,
               clockShowDay: a.clockShowDay,
               clockShowPeriod: a.clockShowPeriod,
+              clockShowBattery: a.clockShowBattery,
               clockAccentFirstDigit: a.clockAccentFirstDigit,
               // Music lives in its own settings page; Appearance reset leaves it alone.
               musicInPill: a.musicInPill,

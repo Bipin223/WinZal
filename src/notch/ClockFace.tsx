@@ -227,12 +227,20 @@ export function CompactClock({
   showSeconds?: boolean;
 }) {
   const a = settings.use().appearance;
-  const { time } = formatTimeParts(now);
+  const { time, period } = formatTimeParts(now);
   const [hour, minute] = time.split(":");
   const hh = (hour ?? "0").padStart(2, "0");
   const mm = (minute ?? "00").padStart(2, "0");
   const ss = String(seconds ?? now.getSeconds()).padStart(2, "0");
   const weight = customWeight ?? a.clockClosedWeight;
+  // One-line faces carry the period themselves, right after the time (like the
+  // reference pill). Clock-only mode drops it; two-line faces keep it at the side.
+  const withPeriod = (node: ReactNode) => (
+    <span className="inline-flex min-w-0 items-baseline gap-[0.28em]">
+      {node}
+      {a.clockShowPeriod && period && <span className="shrink-0">{period}</span>}
+    </span>
+  );
 
   if (style === "stacked") {
     // Two lines must fit the pill; 0.82 line-height leaves a hair of breathing room.
@@ -256,6 +264,11 @@ export function CompactClock({
           style={{ height: `${a.clockSplitHeight / 100}em` }}
         />
         <ClockTime time={minute ?? "00"} weight={weight} tint={false} />
+        {a.clockShowPeriod && period && (
+          <span className="ml-[0.28em] shrink-0 text-label-3" style={{ fontSize: "0.62em", lineHeight: 1 }}>
+            {period}
+          </span>
+        )}
         {showSeconds && (
           <span className="ml-[0.28em] self-end text-label-3" style={{ fontSize: "0.42em", lineHeight: 1 }}>
             {ss}
@@ -279,6 +292,11 @@ export function CompactClock({
         <span style={{ fontSize: fs * 0.86 }}>
           <ClockTime time={mm} weight={weight} tint={false} />
         </span>
+        {a.clockShowPeriod && period && (
+          <span className="ml-[0.12em] shrink-0 text-label-3" style={{ fontSize: "0.55em", lineHeight: 1 }}>
+            {period}
+          </span>
+        )}
         {showSeconds && (
           <span className="ml-[0.12em] self-end text-label-3" style={{ fontSize: "0.42em", lineHeight: 1 }}>
             {ss}
@@ -305,7 +323,7 @@ export function CompactClock({
 
   return (
     <span className="tabular" style={{ fontSize: size }}>
-      <ClockTime time={time} weight={weight} emphasizeHour={a.clockEmphasis} />
+      {withPeriod(<ClockTime time={time} weight={weight} emphasizeHour={a.clockEmphasis} />)}
     </span>
   );
 }

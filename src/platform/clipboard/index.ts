@@ -33,6 +33,8 @@ interface ClipboardSource {
   preview(id: number): Promise<ClipPreview | null>;
   subscribe(listener: () => void): () => void;
   copy(id: number): Promise<void>;
+  /** Local paths for dragging this entry out (images become a temp PNG). */
+  dragFiles(id: number): Promise<string[]>;
   pin(id: number, pinned: boolean): void;
   remove(id: number): void;
   clear(): void;
@@ -57,7 +59,8 @@ function createNative(): ClipboardSource {
       return () => listeners.delete(listener);
     },
     copy: (id) => invoke("clipboard_copy", { id }),
-    preview: (id) => invoke<ClipPreview | null>("clipboard_preview", { id }),
+    /** Local paths for dragging this entry out; images become a temp PNG. */
+    dragFiles: (id) => invoke<string[]>("clipboard_drag_files", { id }).catch(() => [] as string[]),    preview: (id) => invoke<ClipPreview | null>("clipboard_preview", { id }),
     pin: (id, pinned) => void invoke("clipboard_pin", { id, pinned }),
     remove: (id) => void invoke("clipboard_delete", { id }),
     clear: () => void invoke("clipboard_clear"),
@@ -92,6 +95,10 @@ function createMock(): ClipboardSource {
     async copy(id) {
       const item = items.find((i) => i.id === id);
       if (item) set([...items.filter((i) => i.pinned), { ...item, copiedAt: Date.now() }, ...items.filter((i) => i.id !== id && !i.pinned)]);
+    },
+    async dragFiles() {
+      // Browser prototype: no OS clipboard, so nothing to hand to a drag.
+      return [];
     },
     async preview(id) {
       const item = items.find((i) => i.id === id);

@@ -26,12 +26,10 @@ export type LyricAnimation =
   | "apple"
   | "fill"
   | "continuous-fill"
-  | "glitch"
   | "liquid"
   | "spot"
   | "spark"
-  | "orbit"
-  | "ambient";
+  | "orbit";
 export type LyricEqualizerStyle = "bars" | "mirror" | "ticks";
 export type LyricGlowStyle = "none" | "wave" | "aurora" | "bokeh" | "leaves";
 
@@ -83,6 +81,12 @@ export interface Settings {
     divider: boolean;
     /** Hide the whole notch while a game is foreground (best for iGPU/auto). */
     hideInGames: boolean;
+    /**
+     * Which power modes the Power tile offers. `universal` = Windows only
+     * (Saver / Balanced / Best performance); `loq` adds Lenovo's Custom
+     * thermal mode. Unset means `loq`, so an existing Lenovo setup keeps it.
+     */
+    powerModes?: "universal" | "loq";
   };
   /** Dots like on iPhone: mic/camera (green) or screen recording (red) in use. */
   privacyDots: boolean;
@@ -131,6 +135,8 @@ export interface Settings {
     clockShowDay: boolean;
     /** Show the AM/PM period next to the time. */
     clockShowPeriod: boolean;
+    /** Show the battery capsule next to the date/weather in the closed pill. */
+    clockShowBattery: boolean;
     /** Tint the first clock digit with `clockAccent` (OnePlus style). */
     clockAccentFirstDigit: boolean;
     /** Show the playing track in the closed pill at all (music only in the Now Playing tab when off). */
@@ -266,6 +272,7 @@ const defaults: Settings = {
     style: "text",
     divider: false,
     hideInGames: false,
+    powerModes: "loq",
   },
   typography: { ...DEFAULT_TYPOGRAPHY },
   privacyDots: true,
@@ -288,6 +295,7 @@ const defaults: Settings = {
     clockShowDate: true,
     clockShowDay: true,
     clockShowPeriod: true,
+    clockShowBattery: true,
     clockAccentFirstDigit: true,
     musicInPill: true,
     clockAccent: "#ff453a",
@@ -407,11 +415,11 @@ settings.set((s) => {
       // supplies the new effects.
       lyricsAnimation: (() => {
         const stored = (s.appearance as { lyricsAnimation?: string } | undefined)?.lyricsAnimation;
-        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "continuous-fill", "glitch", "liquid", "spot", "spark", "orbit", "ambient"];
+        const valid: LyricAnimation[] = ["word", "swipe", "apple", "fill", "continuous-fill", "liquid", "spot", "spark", "orbit"];
         if (stored === "focus" || stored === "stripe" || stored === "warp") return "spot";
-        if (stored === "sway" || stored === "float") return "ambient";
         if (stored === "irid") return "fill";
         if (stored === "duet") return "word";
+        // Removed effects fall back to the default rather than a dead value.
         return valid.includes(stored as LyricAnimation) ? (stored as LyricAnimation) : "word";
       })(),
       lyricsKeepRevealed: s.appearance?.lyricsKeepRevealed === true,
@@ -522,6 +530,8 @@ settings.set((s) => {
         return typeof value === "number" ? Math.min(12, Math.max(2, Math.round(value))) : defaults.appearance.lineThickness;
       })(),
       clockShowPeriod: s.appearance?.clockShowPeriod !== false,
+      // Opt-out: existing profiles keep the badge the update added.
+      clockShowBattery: s.appearance?.clockShowBattery !== false,
       clockAccentFirstDigit: s.appearance?.clockAccentFirstDigit !== false,
     },
     discord: { ...defaults.discord, ...s.discord },
@@ -559,6 +569,7 @@ function migrateGaming(old: unknown): Settings["gaming"] {
     style?: unknown;
     divider?: unknown;
     hideInGames?: unknown;
+    powerModes?: unknown;
   };
   const mode = legacy.mode === "off" ? "off" : "games";
   let apps = Array.isArray(legacy.apps) ? legacy.apps.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
@@ -588,6 +599,8 @@ function migrateGaming(old: unknown): Settings["gaming"] {
     style: legacy.style === "bars" || legacy.style === "dots" || legacy.style === "graph" ? "bars" : "text",
     divider: legacy.divider === true,
     hideInGames: legacy.hideInGames === true,
+    // Unset means Loq: that is where the Custom mode already existed.
+    powerModes: legacy.powerModes === "universal" ? "universal" : "loq",
   };
 }
 

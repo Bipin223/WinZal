@@ -595,10 +595,10 @@ let feedbackTimer: number | undefined;
 
 function useFeedback(id: string) {
   const current = feedbackStore.use();
-  const show = (text: string, field?: "username" | "password") => {
+  const show = (text: string, field?: "username" | "password", ms = FEEDBACK_MS) => {
     feedbackStore.set({ id, text, field });
     window.clearTimeout(feedbackTimer);
-    feedbackTimer = window.setTimeout(() => feedbackStore.set(null), FEEDBACK_MS);
+    feedbackTimer = window.setTimeout(() => feedbackStore.set(null), ms);
   };
   return [current?.id === id ? current.text : null, show, current?.id === id ? (current.field ?? null) : null] as const;
 }
@@ -609,6 +609,49 @@ function Copied({ text }: { text: string }) {
       <CopyCheck size={11} />
       {text}
     </span>
+  );
+}
+
+/**
+ * Copy actions compact into one pill. After a copy it morphs into a plain
+ * monochrome label, then crossfades back to the two icon buttons.
+ */
+function CopyPill({ copied, label, children }: { copied: boolean; label: string; children: ReactNode }) {
+  return (
+    <motion.div
+      layout
+      transition={{ duration: 0.12, ease: "easeOut" }}
+      className={`inline-flex h-7 items-center overflow-hidden whitespace-nowrap ${
+        copied
+          ? "justify-center rounded-full bg-white/[0.13] px-2.5 text-[11px] font-medium tracking-[-0.01em] text-white"
+          : "gap-0.5 rounded-full bg-white/[0.075] px-[3px]"
+      }`}
+    >
+      <AnimatePresence initial={false} mode="popLayout">
+        {copied ? (
+          <motion.span
+            key="copied"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+          >
+            {label}
+          </motion.span>
+        ) : (
+          <motion.span
+            key="icons"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.12 }}
+            className="inline-flex items-center gap-0.5"
+          >
+            {children}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 }
 
@@ -630,7 +673,7 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
   const copy = (field: "username" | "password") =>
     void run(async () => {
       await vault.copy(item.id, field);
-      showFeedback(field === "username" ? t("Username copied") : t("Password copied · cleared in 30 s"), field);
+      showFeedback(field === "username" ? t("User copied") : t("Pass copied"), field, 1200);
     });
 
   return (
@@ -639,9 +682,7 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
       <div className="min-w-0 flex-1">
         <div className="truncate text-body text-label">{item.name}</div>
         <div className="truncate text-caption text-label-3">
-          {feedback ? (
-            <Copied text={feedback} />
-          ) : shown !== null ? (
+          {shown !== null ? (
             <span className="tabular tracking-wide text-label select-text">{shown}</span>
           ) : (
             item.username || t("No username")
@@ -649,18 +690,16 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.14] bg-white/[0.09] px-[3px] py-[2px]">
+        <CopyPill copied={copiedField !== null} label={feedback ?? ""}>
           {item.username && (
             <button
               type="button"
               aria-label={t("Copy username")}
               title={t("Copy username")}
               onClick={() => copy("username")}
-              className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
-                copiedField === "username" ? "text-green" : "text-white/88"
-              }`}
+              className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[#f5f5f7]/80 transition-transform duration-100 active:scale-[0.86]"
             >
-              {copiedField === "username" ? <CopyCheck size={13} /> : <VaultUserIcon size={13} />}
+              <VaultUserIcon size={13} />
             </button>
           )}
           <button
@@ -668,21 +707,19 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
             aria-label={t("Copy password")}
             title={t("Copy password")}
             onClick={() => copy("password")}
-            className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
-              copiedField === "password" ? "text-green" : "text-white/88"
-            }`}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[#f5f5f7]/80 transition-transform duration-100 active:scale-[0.86]"
           >
-            {copiedField === "password" ? <CopyCheck size={13} /> : <VaultKeyIcon size={13} />}
+            <VaultKeyIcon size={13} />
           </button>
-        </div>
-        <span aria-hidden className="h-3.5 w-px shrink-0 bg-white/[0.12]" />
+        </CopyPill>
+        <span aria-hidden className="h-[13px] w-px shrink-0 bg-white/[0.11]" />
         <div className="inline-flex items-center gap-0.5">
           <button
             type="button"
             aria-label={shown !== null ? t("Hide") : t("Show")}
             title={shown !== null ? t("Hide") : t("Show")}
             onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
-            className={`flex size-6 cursor-pointer items-center justify-center rounded-[8px] transition-[transform,color] duration-150 active:scale-[0.88] ${
+            className={`flex size-6 cursor-pointer items-center justify-center rounded-[7px] transition-[transform,color] duration-100 active:scale-[0.86] ${
               shown !== null ? "text-label" : "text-label-3"
             }`}
           >
@@ -693,7 +730,7 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
             aria-label={t("Edit")}
             title={t("Edit")}
             onClick={props.onEdit}
-            className="flex size-6 cursor-pointer items-center justify-center rounded-[8px] text-label-3 transition-[transform,color] duration-150 active:scale-[0.88]"
+            className="flex size-6 cursor-pointer items-center justify-center rounded-[7px] text-label-3 transition-[transform,color] duration-100 active:scale-[0.86]"
           >
             <VaultEditIcon size={13} />
           </button>
@@ -718,7 +755,7 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
   const copy = (field: "username" | "password") =>
     void run(async () => {
       await vault.copy(item.id, field);
-      showFeedback(field === "username" ? t("Base URL copied") : t("Key copied · cleared in 30 s"), field);
+      showFeedback(field === "username" ? t("URL copied") : t("Key copied"), field, 1200);
     });
 
   return (
@@ -729,9 +766,7 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
       <div className="min-w-0 flex-1">
         <div className="truncate text-body text-label">{item.name}</div>
         <div className="truncate text-caption text-label-3">
-          {feedback ? (
-            <Copied text={feedback} />
-          ) : shown !== null ? (
+          {shown !== null ? (
             <span className="tabular tracking-wide text-label select-text">{shown}</span>
           ) : (
             item.username || t("Token only")
@@ -739,18 +774,16 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.14] bg-white/[0.09] px-[3px] py-[2px]">
+        <CopyPill copied={copiedField !== null} label={feedback ?? ""}>
           {hasUrl && (
             <button
               type="button"
               aria-label={t("Copy Base URL")}
               title={t("Copy Base URL")}
               onClick={() => copy("username")}
-              className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
-                copiedField === "username" ? "text-green" : "text-white/88"
-              }`}
+              className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[#f5f5f7]/80 transition-transform duration-100 active:scale-[0.86]"
             >
-              {copiedField === "username" ? <CopyCheck size={13} /> : <VaultUserIcon size={13} />}
+              <VaultUserIcon size={13} />
             </button>
           )}
           <button
@@ -758,21 +791,19 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
             aria-label={t("Copy key / token")}
             title={t("Copy key / token")}
             onClick={() => copy("password")}
-            className={`flex size-6 cursor-pointer items-center justify-center rounded-full transition-[transform,color] duration-150 active:scale-[0.88] ${
-              copiedField === "password" ? "text-green" : "text-white/88"
-            }`}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-full text-[#f5f5f7]/80 transition-transform duration-100 active:scale-[0.86]"
           >
-            {copiedField === "password" ? <CopyCheck size={13} /> : <VaultKeyIcon size={13} />}
+            <VaultKeyIcon size={13} />
           </button>
-        </div>
-        <span aria-hidden className="h-3.5 w-px shrink-0 bg-white/[0.12]" />
+        </CopyPill>
+        <span aria-hidden className="h-[13px] w-px shrink-0 bg-white/[0.11]" />
         <div className="inline-flex items-center gap-0.5">
           <button
             type="button"
             aria-label={shown !== null ? t("Hide") : t("Show")}
             title={shown !== null ? t("Hide") : t("Show")}
             onClick={() => (shown !== null ? setShown(null) : void run(async () => setShown(await vault.reveal(item.id))))}
-            className={`flex size-6 cursor-pointer items-center justify-center rounded-[8px] transition-[transform,color] duration-150 active:scale-[0.88] ${
+            className={`flex size-6 cursor-pointer items-center justify-center rounded-[7px] transition-[transform,color] duration-100 active:scale-[0.86] ${
               shown !== null ? "text-label" : "text-label-3"
             }`}
           >
@@ -783,7 +814,7 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
             aria-label={t("Edit")}
             title={t("Edit")}
             onClick={props.onEdit}
-            className="flex size-6 cursor-pointer items-center justify-center rounded-[8px] text-label-3 transition-[transform,color] duration-150 active:scale-[0.88]"
+            className="flex size-6 cursor-pointer items-center justify-center rounded-[7px] text-label-3 transition-[transform,color] duration-100 active:scale-[0.86]"
           >
             <VaultEditIcon size={13} />
           </button>

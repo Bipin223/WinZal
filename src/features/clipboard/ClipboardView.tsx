@@ -25,6 +25,8 @@ import { HeaderActions, HeaderButton } from "../../notch/header";
 import { MAX_SIZE, requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
 import { clipboard, useClipboard, type ClipItem } from "../../platform/clipboard";
+import { beginDragOut, drop, endDragOut, pasteFiles } from "../../platform/drop";
+import { startDrag } from "../../platform/dragOut";
 import { Redacted, Segmented } from "../../ui/controls";
 import { AskAIPill, CardActionCapsule, CardCapsuleButton, CardExpandButton, CopyCheck } from "../../ui/CardActions";
 import { ImagePreviewPane, type LoadedImagePreview } from "../../ui/ImagePreview";
@@ -66,11 +68,31 @@ export function ClipboardView() {
   const now = useNow(30_000);
   const scroller = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState<number | null>(null);
+  const [dropping, setDropping] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [previewId, setPreviewId] = useState<number | null>(null);
   const items = filter === "all" ? all : all.filter((i) => i.kind === filter || (filter === "image" && !!i.thumbnail));
   const hidden = usePresenting();
   const preview = usePreview(hidden ? null : previewId);
+
+  // Dropping files/images here copies them, so they show up at the top of the
+  // history immediately (that is what a user expects on this tool).
+  useEffect(() => {
+    const unsub = drop.subscribe(() => {
+      const s = drop.get();
+      if (s.dropped?.length) {
+        setDropping(false);
+        void pasteFiles();
+      } else if (s.text) {
+        setDropping(false);
+        void navigator.clipboard.writeText(s.text).catch(() => {});
+        drop.set((x) => ({ ...x, text: null }));
+      } else {
+        setDropping(s.dragging);
+      }
+    });
+    return unsub;
+  }, []);
 
   // Drop the preview when its entry disappears or the presentation mode starts.
   useEffect(() => {
@@ -133,8 +155,12 @@ export function ClipboardView() {
   if (all.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-0.5 pb-2">
-        <span className="text-body text-label-2">{t("Nothing copied yet")}</span>
-        <span className="text-caption text-label-3">{t("Text, links, images and files show up here")}</span>
+        <span className={`text-body ${dropping ? "text-label" : "text-label-2"}`}>
+          {dropping ? t("Release to add to the clipboard") : t("Nothing copied yet")}
+        </span>
+        <span className="text-caption text-label-3">
+          {dropping ? t("Files and images land here") : t("Text, links, images and files show up here")}
+        </span>
       </div>
     );
   }
@@ -179,6 +205,7 @@ export function ClipboardView() {
                 copied={copied === item.id}
                 selected={previewId === item.id}
                 onClick={() => (item.thumbnail && !hidden ? setPreviewId((p) => (p === item.id ? null : item.id)) : void copy(item.id))}
+                onDragStart={() => void copy(item.id)}
               />
               {item.pinned && (
                 <span
@@ -255,7 +282,7 @@ function usePreview(id: number | null): LoadedPreview | null {
   return data;
 }
 
-function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boolean; selected: boolean; onClick: () => void }) {
+function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boolean; selected: boolean; onClick: () => void; onDragStart: () => void }) {
   const { item, now, copied, hidden } = props;
   const KindIcon = kindIcon[item.kind];
   // Images and copied image files fill the card (not in presentation mode).
@@ -264,6 +291,20 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
   return (
     <button
       onClick={props.onClick}
+      // Drag the item into another app (Discord, Explorer, a browser). A native
+      // OLE drag starts on pointer-down and owns the gesture; the clipboard is
+      // set first so a dropped-to-nothing drag still pastes with Ctrl+V.
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        beginDragOut();
+        props.onDragStart();
+        void (async () => {
+          const paths = await clipboard.dragFiles(item.id);
+          await clipboard.copy(item.id);
+          await startDrag(paths.length > 0 ? { kind: "files", paths } : { kind: "text", text: item.text });
+          endDragOut();
+        })();
+      }}
       title={hidden ? t("Hidden") : isImage ? t("Preview") : item.text}
       className={`pressable pressable-fill relative flex size-full flex-col justify-between overflow-hidden rounded-[14px] bg-fill-1 p-3 text-left ${
         props.selected ? "ring-2 ring-label ring-inset" : item.pinned ? "ring-1 ring-white/25 ring-inset" : ""

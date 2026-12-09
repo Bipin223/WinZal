@@ -13,6 +13,7 @@ mod discord;
 mod display;
 mod documents;
 mod drop;
+mod dragout;
 mod fps;
 mod hit_test;
 mod lyrics;
@@ -157,6 +158,9 @@ pub fn run() {
         // Updates: signed installers from GitHub, only on click in the settings.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // Real native drag-out (CF_HDROP) so tiles can be dropped into Explorer,
+        // Discord, etc. HTML5 dragstart cannot hand files across processes.
+        .plugin(tauri_plugin_drag::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, pressed, event| {
@@ -216,6 +220,10 @@ pub fn run() {
             clipboard::clipboard_clear,
             clipboard::clipboard_preview,
             clipboard::clipboard_paste_files,
+            clipboard::clipboard_drag_file,
+            clipboard::clipboard_drag_files,
+            dragout::drag_begin,
+            dragout::drag_result,
             capture::screen_capture,
             capture::screen_capture_region,
             keyboard_focus,
@@ -275,6 +283,8 @@ pub fn run() {
             controls::focus_set,
             controls::notification_sound_get,
             controls::notification_sound_set,
+            controls::app_notifications_get,
+            controls::app_notifications_set,
             controls::windows_banners_get,
             controls::windows_banners_set,
             controls::brightness_get,
@@ -375,8 +385,16 @@ pub fn run() {
             build_tray(app)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to start WinZal");
+        .build(tauri::generate_context!())
+        .expect("failed to start WinZal")
+        .run(|_app, event| {
+            // OLE drag-out: let the pending OLE call run from an idle slot
+            // (PeekMessage is called with PM_NOREMOVE, so dispatching now is
+            // safe and does not re-enter it).
+            if let tauri::RunEvent::MainEventsCleared = event {
+                dragout::pump();
+            }
+        });
 }
 
 /// Window that was in the foreground before the shortcut opened the notch.
