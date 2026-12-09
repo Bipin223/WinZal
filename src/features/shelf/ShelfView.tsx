@@ -271,6 +271,9 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
             await navigator.clipboard.writeText(item.body!).catch(() => {});
             await startDrag({ kind: "text", text: item.body! });
           } else {
+            // Dragging a card out must also leave it pastable: the same native
+            // copy a click uses (an image becomes a real bitmap, files a list).
+            await copyFiles([item.path]).catch(() => {});
             await startDrag({ kind: "files", paths: [item.path] });
           }
           endDragOut();

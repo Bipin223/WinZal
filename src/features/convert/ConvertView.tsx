@@ -124,6 +124,8 @@ function FilesPanel() {
     const paths = takeDropped();
     if (paths?.length) load(paths);
   }, [dropped]);
+  // Files pasted with Ctrl+V behave like a drop on this tool.
+  usePasteFiles();
   useEffect(() => {
     const paths = takeConvertRequest();
     if (paths?.length) load(paths);
