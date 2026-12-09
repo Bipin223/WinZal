@@ -34,7 +34,12 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   const ear = useMotionValue(geometry.ear);
   const shadow = useMotionValue(elevated ? 1 : 0);
   const earOffset = useTransform(ear, (e) => -e + 0.5); // 0.5px overlap against hairlines
-  // Continuous subpixel motion values avoid 2px stepping jitter at the tail of bouncy springs.
+  // Whole device pixels, exactly like the L4 notch: the shape is centred, so a
+  // fractional size puts its edges (and everything pinned to them) on subpixels
+  // that shift every frame. Snapping keeps a spring's tail landing on clean
+  // pixels instead of shimmering between them.
+  const wPx = useTransform(w, snap);
+  const hPx = useTransform(h, snap);
 
   const first = useRef(true);
   useEffect(() => {
@@ -58,7 +63,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   }, [elevated, shadow]);
 
   return (
-    <motion.div className="relative" style={{ width: w, height: h }}>
+    <motion.div className="relative" style={{ width: wPx, height: hPx }}>
       {!floating && (
         <>
           <motion.span
@@ -130,4 +135,14 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
       </motion.div>
     </motion.div>
   );
+}
+
+/**
+ * Whole device pixels (even multiples), exactly like the L4 notch. Rounds a
+ * spring's size to the device pixel grid so its tail cannot land between two
+ * pixels and shimmer.
+ */
+function snap(v: number): number {
+  const dpr = window.devicePixelRatio || 1;
+  return (Math.round((v * dpr) / 2) * 2) / dpr;
 }

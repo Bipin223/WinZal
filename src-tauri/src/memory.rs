@@ -48,8 +48,6 @@ fn trim_async() {
 
 fn trim_working_sets() {
     let me = sysinfo::Pid::from_u32(std::process::id());
-    // `new_all` also refreshes CPU/memory/disks; one process refresh is enough
-    // to build the parent map and keeps this 20 s job cheap.
     let mut sys = sysinfo::System::new();
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
@@ -58,6 +56,11 @@ fn trim_working_sets() {
     // Descendants first, our own process last.
     pids.push(std::process::id());
 
+    // Never empty the renderer that draws the notch: its compositor, glyph
+    // atlas and image tiles are exactly what the next open needs. Emptying it
+    // made the first open after a trim fault every page back in from disk -
+    // the one-off shutter users only saw on the first open.
+    pids.retain(|pid| *pid != me.as_u32());
     for pid in pids {
         let Ok(handle) = (unsafe {
             OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, false, pid)

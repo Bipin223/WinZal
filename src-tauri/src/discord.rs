@@ -146,7 +146,17 @@ pub async fn discord_activity(
                 // Discord uses this name after "Listening to". LI Music exposes the same
                 // option; empty keeps the registered Discord application's name.
                 if let Some(name) = app_name.map(|name| name.trim().to_string()).filter(|name| name.chars().count() >= 2) {
-                    activity["name"] = json!(clip(&name, 128));
+                    // Curly quotes/typographic apostrophes arrived mangled from older
+                    // settings ("Rizal?s"); normalise them so the card reads cleanly.
+                    let clean: String = clip(&name, 128)
+                        .chars()
+                        .map(|c| match c {
+                            '\u{2018}' | '\u{2019}' | '\u{02BC}' | '?' => '\'',
+                            '\u{201C}' | '\u{201D}' => '"',
+                            other => other,
+                        })
+                        .collect();
+                    activity["name"] = json!(clean);
                 }
                 // Which field Discord shows after "Listening to" in the member list / card.
                 // 0 = app name, 1 = state (artist), 2 = details (song title).
@@ -168,8 +178,9 @@ pub async fn discord_activity(
                     let end = start + info.duration as i64;
                     activity["timestamps"] = json!({ "start": start, "end": end });
                 }
-                // No buttons: the card is a now-playing presence, not an ad.
-                activity["buttons"] = json!([]);
+                // No buttons: omit the field entirely. Discord rejects
+                // `"buttons": []` with 4000 ("must contain at least 1 items"),
+                // which silently dropped the whole presence.
                 activity
             }
         }
@@ -184,6 +195,18 @@ pub async fn discord_activity(
 
 fn clip(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
+}
+
+/// Diagnostics for the RPC path: a plain append next to drag.log.
+fn log_rpc(line: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("WinZal").join("rpc.log");
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "{line}");
+    }
 }
 
 /// iTunes is keyless and returns a usable, public cover URL for most tracks.
@@ -347,7 +370,16 @@ impl Session {
                 _ => Ok(()),
             },
             Action::Presence(activity) => {
-                self.command("SET_ACTIVITY", json!({ "pid": std::process::id(), "activity": activity }), None).await
+                log_rpc(&format!("SET_ACTIVITY -> {}", serde_json::to_string(&activity).unwrap_or_default().chars().take(300).collect::<String>()));
+                let args = if activity.is_null() {
+                    // Clearing: Discord wants `activity` omitted/None.
+                    json!({ "pid": std::process::id(), "activity": null })
+                } else {
+                    json!({ "pid": std::process::id(), "activity": activity })
+                };
+                let r = self.command("SET_ACTIVITY", args, None).await;
+                log_rpc(&format!("SET_ACTIVITY result: {r:?}"));
+                r
             }
         }
     }
@@ -357,6 +389,7 @@ impl Session {
         let evt = msg["evt"].as_str().unwrap_or_default();
         let data = &msg["data"];
         if evt == "ERROR" {
+            log_rpc(&format!("ERROR for {cmd}: {}", serde_json::to_string(&msg).unwrap_or_default().chars().take(300).collect::<String>()));
             return match cmd {
                 // Token invalid: ask again.
                 "AUTHENTICATE" => {

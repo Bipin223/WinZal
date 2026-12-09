@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowsLeftRight, ClipboardText, Copy, File, FileAudio, FileText, FileVideo, FolderOpen, ImageSquare, Table, Trash, Tray, X, type Icon } from "@phosphor-icons/react";
 import { fade, springs } from "../../design/motion";
@@ -166,9 +166,9 @@ export function ShelfView() {
               key={item.path}
               layout
               transition={springs.snappy}
-              initial={{ opacity: 0, transform: "scale(0.94)" }}
-              animate={{ opacity: 1, transform: "scale(1)" }}
-              exit={{ opacity: 0, transform: "scale(0.94)", transition: fade }}
+              initial={{ opacity: 0, }}
+              animate={{ opacity: 1, }}
+              exit={{ opacity: 0, transition: fade }}
               className="group relative h-full w-[160px] shrink-0"
             >
               <Card
@@ -252,7 +252,7 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
       id: `shelf-${item.path}`,
       kind: text ? "text" : "file",
       title: item.name,
-      detail: `${item.kind} · ${formatBytes(item.size, 0)}`,
+      detail: `${item.kind} ? ${formatBytes(item.size, 0)}`,
       text,
       path: item.path,
     });
@@ -261,8 +261,7 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
   return (
     <div
       className="group relative flex size-full flex-col overflow-hidden rounded-[14px] bg-fill-1"
-      // Drag the item into another app: real files (and text snippets) leave as
-      // a native OLE drag, which is what Explorer and Discord accept.
+      // Same gesture as the Clipboard tiles: the drag starts on pointer-down.
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         beginDragOut();
@@ -271,9 +270,6 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
             await navigator.clipboard.writeText(item.body!).catch(() => {});
             await startDrag({ kind: "text", text: item.body! });
           } else {
-            // Dragging a card out must also leave it pastable: the same native
-            // copy a click uses (an image becomes a real bitmap, files a list).
-            await copyFiles([item.path]).catch(() => {});
             await startDrag({ kind: "files", paths: [item.path] });
           }
           endDragOut();
@@ -298,7 +294,11 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
         <p className="truncate text-caption font-medium text-label" title={item.name}>{item.name}</p>
         <span className="tabular text-caption text-label-3">{isText ? t("{n} chars", { n: item.size }) : formatBytes(item.size, 0)}</span>
       </div>
-      <CardActionCapsule className="pointer-events-none absolute top-1.5 left-1/2 z-10 -translate-x-1/2 -translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100">
+      {/* The capsule must be hit-testable whenever it is shown: `pointer-events:
+          none` made every button dead, and the card underneath swallowed the
+          press. It stays invisible when the pointer is elsewhere, but the
+          buttons are always live so a click cannot miss. */}
+      <CardActionCapsule className="absolute top-1.5 left-1/2 z-20 -translate-x-1/2 -translate-y-0.5 opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:opacity-100">
         <CardCapsuleButton label={copied ? t("Copied") : t("Copy")} icon={Copy} copied={copied} onClick={onCopy} />
         {!isText && item.kind !== "other" && <CardCapsuleButton label={t("Convert")} icon={ArrowsLeftRight} onClick={onConvert} />}
         {!isText && <CardCapsuleButton label={t("Show in Explorer")} icon={FolderOpen} onClick={() => revealFile(item.path)} />}
@@ -307,12 +307,12 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
       {item.kind === "image" && (
         <CardExpandButton
           label={t("Preview")}
-          className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 scale-90 opacity-0 group-hover:pointer-events-auto group-hover:scale-100 group-hover:opacity-100"
+          className="absolute top-1/2 left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 scale-90 opacity-0 transition-[opacity,transform] duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-within:opacity-100"
           onClick={onPreview}
         />
       )}
       <AskAIPill
-        className="pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 translate-y-0.5 opacity-0 group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100"
+        className="absolute bottom-1.5 left-1/2 z-20 -translate-x-1/2 translate-y-0.5 opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:opacity-100"
         onClick={() => void ask()}
       />
     </div>

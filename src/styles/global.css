@@ -254,6 +254,37 @@ body {
   margin-block: -0.35em;
 }
 .lab-base { display: inline-block; color: #616a7d; transition: color .26s, text-shadow .26s; }
+
+/* Restored from 2.2.8: the glowing accent bar under the active word. A gradient
+   underline with a double glow, fading in while the word is being sung. */
+.lab-ul {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), #ffc46b);
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--accent) 65%, transparent),
+    0 0 22px rgb(255 196 107 / 0.3);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.lab-w.hot .lab-ul { opacity: 1; }
+
+/* Restored from 2.2.8: the active word carries an accent text glow. */
+.lab-w.hot .lab-fill {
+  text-shadow:
+    0 0 5px color-mix(in srgb, var(--accent) 38%, transparent),
+    0 0 12px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+
+
 .lab-w.dim .lab-base { color: #434b5c; }
 /* Spark: keep the unsung tail readable on the dark pill. The old #434b5c
    disappeared into the background and made the line look cut off. */

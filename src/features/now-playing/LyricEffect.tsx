@@ -10,8 +10,6 @@ import {
   timedSegments,
   wordFractions,
   wordSweep,
-  wordSweepMask,
-  wordSweepSpec,
 } from "./lyricTiming";
 
 type LabAnimation = Exclude<LyricAnimation, "word" | "swipe">;
@@ -21,41 +19,6 @@ const LyricLineKey = createContext(0);
 
 /** Option B smoothing per rendered frame (`alpha = 1 - e^-dt/tau`, 60 Hz). */
 const LYRIC_SMOOTH_TAU = 0.055 * 60;
-
-/** Soft leading edge (px) so the fill glides across sub-pixels in CPU mode. */
-const SWEEP_FEATHER = 1.5;
-
-/**
- * Reveal a fill with a feathered moving edge. Clip-path handles the endpoints
- * (crisp, cheap) and a narrow mask handles the live edge while a word sweeps.
- */
-function applySweepClip(fill: HTMLSpanElement, vertical: boolean, p: number) {
-  if (p <= 0) {
-    // Both axes keep the vertical inset inside the padded box, so the first
-    // frame of a Devanagari word cannot show a matra above the em box.
-    fill.style.clipPath = vertical ? "inset(100% 0 0 0)" : "inset(-35% 100% -25% 0)";
-    fill.style.setProperty("-webkit-mask-image", "none");
-    fill.style.setProperty("mask-image", "none");
-    return;
-  }
-  if (p >= 1) {
-    // `none`, not `inset(0 0 0 0)`: a finished word must not be clipped by an
-    // inset box, or Devanagari matras above/below the em box get cut off.
-    fill.style.clipPath = "none";
-    fill.style.setProperty("-webkit-mask-image", "none");
-    fill.style.setProperty("mask-image", "none");
-    return;
-  }
-
-  fill.style.clipPath = "none";
-  const edge = (vertical ? (1 - p) * 100 : p * 100).toFixed(2);
-  const feather = `${SWEEP_FEATHER}px`;
-  const mask = vertical
-    ? `linear-gradient(180deg, transparent calc(${edge}% - ${feather}), #000 calc(${edge}% + ${feather}))`
-    : `linear-gradient(90deg, #000 calc(${edge}% - ${feather}), #000 ${edge}%, transparent calc(${edge}% + ${feather}))`;
-  fill.style.setProperty("-webkit-mask-image", mask);
-  fill.style.setProperty("mask-image", mask);
-}
 
 /** Reveal words one by one on the real line clock, not on a fixed stagger. */
 function useWordReveal(
@@ -240,104 +203,80 @@ function WordProgress({
   preview: boolean;
   fillColor: LyricFillColor;
 }) {
-  const segments = useMemo(() => timedSegments(text, wordTimes), [text, wordTimes]);
-  const words = useMemo(
-    () => (segments ? segments.map((word) => word.text) : text.split(/\s+/).filter(Boolean)),
-    [segments, text],
-  );
-  const { froms } = useMemo(
-    () => wordFractions(words, start, end, segments ?? wordTimes),
-    [words, start, end, segments, wordTimes],
-  );
-  // Word starts in absolute seconds: exact API `word.at` when present, else the
-  // character-weighted fallback mapped onto the line.
-  const wordStarts = useMemo(() => {
-    if (segments && segments.length === words.length) return segments.map((w) => w.at);
-    const dur = Math.max(0.35, end - start);
-    return froms.map((f) => start + f * dur);
-  }, [segments, words.length, froms, start, end]);
+  const segments = timedSegments(text, wordTimes);
+  const words = segments ? segments.map((word) => word.text) : text.split(/\s+/).filter(Boolean);
   const refs = useRef<(HTMLSpanElement | null)[]>([]);
   const fillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const prevKey = useRef<string[]>([]);
-  const clock = useRef<LyricClock | null>(null);
-  const context = useContext(LyricLineKey);
-  const timing = useRef({ start, end, text });
-  timing.current = { start, end, text };
+  const timing = useRef({ start, end });
+  timing.current = { start, end };
 
   useAnimationFrame(() => {
-    const now = performance.now();
     const duration = preview ? 2.2 : Math.max(0.35, timing.current.end - timing.current.start);
-    let tSmooth: number;
-    if (preview) {
-      tSmooth = timing.current.start + ((now / 1000) % 2.9);
-    } else if (np) {
-      clock.current ??= createLyricClock();
-      // Reset on a new line: its start seconds or its text.
-      const key = `${context}:${timing.current.start}:${timing.current.text}`;
-      tSmooth = tickLyricClock(clock.current, livePosition(np, now), np.isPlaying, now, key);
-    } else {
-      if (clock.current) clock.current.ready = false;
-      tSmooth = timing.current.start;
-    }
-    const isFill = animation === "fill";
+    const elapsed = preview
+      ? (performance.now() / 1000) % 2.9
+      : np
+        ? livePosition(np) - timing.current.start
+        : 0;
+    const { froms, exact } = wordFractions(words, timing.current.start, timing.current.end, segments ?? wordTimes);
+    const sweepDuration = duration * (exact ? 1 : 0.92);
+    const progress = Math.max(0, elapsed / sweepDuration);
+    const absolute = timing.current.start + elapsed;
 
-    words.forEach((word, i) => {
+    let active = 0;
+    froms.forEach((from, i) => {
+      if (progress >= from) active = i;
+    });
+
+    words.forEach((_, i) => {
       const isLast = i === words.length - 1;
-      const at = wordStarts[i];
-      const nextAt = wordStarts[i + 1] ?? timing.current.end;
+      const { p: rawP, raw } = wordSweep(i, words.length, froms, progress, absolute, timing.current.end, segments, preview);
+      const eased = i < active ? 1 : rawP;
       const el = refs.current[i];
       if (!el) return;
 
-      let eased = 0;
-      let lead = 0;
-      let glow = 0;
-      if (isFill) {
-        // Option A: exact word.at start, per-word natural cap, eased sweep.
-        eased = wordSweepSpec(tSmooth, at, nextAt, word.length).eased;
-        lead = Math.max(0, Math.min(1, eased));
-        // Glow only while actively sweeping; a finished word stays lit but calm.
-        glow = eased > 0 && eased < 1 ? 1 : 0;
+      // Specular leading edge (f41c8bd / d6516aa): it lights up on the first
+      // letter at line start, rides across every character as the word fills,
+      // hands off across the space into the next word, and glides cleanly off
+      // the last word over a fixed ~0.34 s exit window.
+      let lead: number;
+      let glow: number;
+      if (i === active && eased < 1) {
+        lead = Math.max(0.06, eased);
+        glow = 1;
+      } else if (isLast && eased >= 1) {
+        const overSec = Math.max(0, elapsed - sweepDuration);
+        const exitFrac = overSec / 0.34;
+        lead = exitFrac < 1 ? 1 + exitFrac * 0.38 : 1.38;
+        glow = exitFrac < 1 ? 1 - exitFrac : 0;
+      } else if (!isLast && eased >= 1 && raw < 1.22) {
+        lead = Math.min(1.22, raw);
+        glow = Math.max(0, 1 - (raw - 1) / 0.22);
       } else {
-        // Liquid fill keeps its original timing and look.
-        const progress = Math.max(0, (tSmooth - timing.current.start) / duration);
-        const { p, raw } = wordSweep(i, words.length, froms, progress, tSmooth, timing.current.end, segments, preview, duration);
-        eased = p;
-        lead = p;
-        if (p > 0 && p < 1) {
-          lead = Math.max(0.02, p);
-          glow = Math.min(1, raw / 0.05);
-        } else if (isLast && p >= 1) {
-          const overSec = Math.max(0, tSmooth - timing.current.end);
-          const exitFrac = overSec / 0.34;
-          lead = exitFrac < 1 ? 1 + exitFrac * 0.38 : 1.38;
-          glow = exitFrac < 1 ? 1 - exitFrac : 0;
-        } else if (!isLast && p >= 1 && raw < 1.22) {
-          lead = Math.min(1.22, raw);
-          glow = Math.max(0, 1 - (raw - 1) / 0.22);
-        }
+        lead = Math.max(0, Math.min(1, eased));
+        glow = 0;
       }
 
       const qP = eased <= 0 ? 0 : eased >= 1 ? 1 : Math.round(eased * 500) / 500;
       const qLead = Math.round(lead * 250) / 250;
       const qGlow = Math.round(glow * 250) / 250;
-      const key = `${qP}|${qLead}|${qGlow}`;
+      const dim = i !== active && qGlow <= 0;
+      const key = `${qP}|${qLead}|${qGlow}|${dim ? 1 : 0}`;
       if (prevKey.current[i] === key) return;
       prevKey.current[i] = key;
 
+      el.classList.toggle("dim", dim);
+      el.classList.toggle("hot", qGlow > 0);
       el.style.setProperty("--lead", qLead.toFixed(3));
       el.style.setProperty("--glow", qGlow.toFixed(3));
 
       const fill = fillRefs.current[i];
-      if (!fill) return;
-      if (isFill) {
-        // Option A uses the spec's percent mask, applied to the non-webkit and
-        // webkit forms so CPU rendering feathers identically.
-        const mask = wordSweepMask(qP);
-        fill.style.clipPath = "none";
-        fill.style.setProperty("mask-image", mask);
-        fill.style.setProperty("-webkit-mask-image", mask);
-      } else {
-        applySweepClip(fill, true, qP);
+      if (fill) {
+        if (qP <= 0) fill.style.clipPath = animation === "liquid" ? "inset(100% 0 0 0)" : "inset(0 100% 0 0)";
+        else if (qP >= 1) fill.style.clipPath = "inset(0 0 0 0)";
+        else fill.style.clipPath = animation === "liquid"
+          ? `inset(${((1 - qP) * 100).toFixed(2)}% 0 0 0)`
+          : `inset(0 ${((1 - qP) * 100).toFixed(2)}% 0 0)`;
       }
     });
   });
@@ -345,7 +284,11 @@ function WordProgress({
   return (
     <span className={`lab-line lab-mode-${animation} lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
       {words.map((word, i) => (
-        <span key={i} ref={(el) => { refs.current[i] = el; }} className="lab-w">
+        <span
+          key={i}
+          ref={(el) => { refs.current[i] = el; }}
+          className="lab-w"
+        >
           <span className="lab-base">{word}</span>
           {(animation === "fill" || animation === "liquid") && (
             <span
@@ -358,6 +301,8 @@ function WordProgress({
           <span className="lab-lead" aria-hidden="true">
             {word}
           </span>
+          {/* Glowing accent bar under the word being sung (2.2.8 behaviour). */}
+          {(animation === "fill" || animation === "liquid") && <span className="lab-ul" aria-hidden="true" />}
           {!segments && i < words.length - 1 ? "\u00A0" : ""}
         </span>
       ))}

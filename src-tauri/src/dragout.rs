@@ -7,6 +7,10 @@
 //! * files (a clipboard image is written out as a PNG first) -> `CF_HDROP`,
 //! * text and links -> `CF_UNICODETEXT`.
 //!
+//! Both kinds go through the same `BlobObject` + `run_ole_drag` loop. File drags
+//! used to call `drag::start_drag` on the click-through notch window, which never
+//! produced a working drop; there is now exactly one code path.
+//!
 //! Because the drag has to begin on pointer-down (the webview never gets a
 //! second chance once it decides not to drag), the mouse button is already held
 //! when the loop starts, so the loop is ended by polling the button state.
@@ -15,11 +19,11 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use windows::core::{implement, Result as WinResult, BOOL, HRESULT};
 use windows::Win32::Foundation::{
     DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS, DV_E_FORMATETC, E_NOTIMPL,
-    HGLOBAL, OLE_E_ADVISENOTSUPPORTED,
+    OLE_E_ADVISENOTSUPPORTED,
 };
 use windows::Win32::System::Com::{
     IAdviseSink, IDataObject, IDataObject_Impl, IEnumFORMATETC, IEnumSTATDATA, STGMEDIUM,
@@ -27,14 +31,13 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Ole::{
-    DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, CF_UNICODETEXT, DROPEFFECT,
+    DoDragDrop, IDropSource, IDropSource_Impl, OleInitialize, CF_HDROP, CF_UNICODETEXT, DROPEFFECT,
     DROPEFFECT_COPY,
 };
 use windows::Win32::System::SystemServices::{MODIFIERKEYS_FLAGS, MK_LBUTTON, MK_RBUTTON};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, ReleaseCapture, SetCapture, VK_LBUTTON, VK_RBUTTON,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -82,7 +85,7 @@ pub fn pump() {
     log_drag("pump -> drag");
     let result = match item {
         DragItem::Files(paths) => guard("file drag", || run_files(&app, &paths)),
-        DragItem::Data { data } => guard("text drag", || run_text(&data)),
+        DragItem::Data { data } => guard("text drag", || run_text(&app, &data)),
     };
     log_drag(&format!("done {result:?}"));
     let _ = tx.send(result);
@@ -126,50 +129,80 @@ fn guard<T, F: FnOnce() -> Result<T>>(what: &str, f: F) -> Result<T> {
     }
 }
 
-fn run_files(app: &AppHandle, paths: &[String]) -> Result<bool> {
+/// Text and links: UTF-16 + NUL, offered as `CF_UNICODETEXT`.
+fn run_text(_app: &AppHandle, text: &str) -> Result<bool> {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_le_bytes()).collect();
+    run_ole_drag(CF_UNICODETEXT.0, &bytes)
+}
+
+/// Files (and images, already written out as a PNG) as a standard Win32
+/// `DROPFILES` block under `CF_HDROP` — the format Explorer and Discord accept.
+fn run_files(_app: &AppHandle, paths: &[String]) -> Result<bool> {
     if paths.is_empty() {
         return Err("Nothing to drag".to_string());
     }
-    let files: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-    let window = app
-        .get_webview_window("notch")
-        .ok_or_else(|| "No notch window".to_string())?;
-    drag::start_drag(
-        &window,
-        drag::DragItem::Files(files),
-        drag::Image::Raw(Vec::new()),
-        |_, _| {},
-        drag::Options::default(),
-    )
-    .map_err(|e| e.to_string())?;
-    // The plugin reports the outcome through its callback only; a returned `Ok`
-    // without a drop message is treated as accepted so the clipboard fallback
-    // does not double-fire.
-    Ok(true)
+    let files: Vec<PathBuf> = paths
+        .iter()
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+        .collect();
+    if files.is_empty() {
+        return Err("The dragged file is gone".to_string());
+    }
+    let bytes = dropfiles_block(&files);
+    run_ole_drag(CF_HDROP.0, &bytes)
 }
 
-fn run_text(text: &str) -> Result<bool> {
-    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_le_bytes()).collect();
+/// `DROPFILES` header + every path as double-NUL-terminated UTF-16.
+fn dropfiles_block(files: &[PathBuf]) -> Vec<u8> {
+    use windows::Win32::UI::Shell::DROPFILES;
+    let mut list: Vec<u16> = Vec::new();
+    for path in files {
+        list.extend(path.to_string_lossy().encode_utf16());
+        list.push(0);
+    }
+    list.push(0); // final extra NUL ends the list
+
+    let header = std::mem::size_of::<DROPFILES>();
+    let mut block = vec![0u8; header + list.len() * 2];
+    let head = DROPFILES {
+        pFiles: header as u32,
+        pt: windows::Win32::Foundation::POINT { x: 0, y: 0 },
+        fNC: BOOL(0),
+        fWide: BOOL(1),
+    };
+    unsafe {
+        std::ptr::write(block.as_mut_ptr() as *mut DROPFILES, head);
+        std::ptr::copy_nonoverlapping(
+            list.as_ptr() as *const u8,
+            block.as_mut_ptr().add(header),
+            list.len() * 2,
+        );
+    }
+    block
+}
+
+/// The one proven drag loop: OLE initialised, the drag window holds the mouse,
+/// `DoDragDrop` runs until the button is released.
+fn run_ole_drag(cf_format: u16, bytes: &[u8]) -> Result<bool> {
     unsafe {
         // Already initialised by the webview; a second call is harmless.
         let init = OleInitialize(Some(std::ptr::null_mut()));
-        log_drag(&format!("ole init {init:?}"));
+        log_drag(&format!("ole init {init:?} cf={cf_format}"));
 
-        // OLE needs the drag source to own the mouse; without a capture it never
-        // polls the source and the loop waits forever. The notch is click-through,
-        // so a hidden window of our own holds the capture instead.
+        // OLE polls the drag source only while a window owns the mouse.
         let hwnd = drag_window();
         let captured = SetCapture(hwnd);
-        log_drag(&format!("capture {captured:?}"));
+        log_drag(&format!("capture {captured:?} hwnd={:x}", hwnd.0 as isize));
 
-        let object: IDataObject = TextObject::new(&bytes).into();
+        let object: IDataObject = BlobObject::new(cf_format, bytes).into();
         let source: IDropSource = TextSource.into();
         let mut effect = DROPEFFECT_COPY;
         log_drag("dropping");
         let out = DoDragDrop(&object, &source, DROPEFFECT_COPY, &mut effect);
         let _ = ReleaseCapture();
-        log_drag(&format!("drag loop returned {out:?}"));
+        log_drag(&format!("drag loop returned {out:?} effect={:?}", effect.0));
         match out {
             DRAGDROP_S_DROP => Ok((effect.0 & DROPEFFECT_COPY.0) != 0),
             DRAGDROP_S_CANCEL => Ok(false),
@@ -182,39 +215,30 @@ thread_local! {
     static HIDDEN: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
 }
 
-/// Window procedure for the drag window: it only exists to own the mouse, so
-/// the default handling is all it needs.
-extern "system" fn default_proc(
-    hwnd: windows::Win32::Foundation::HWND,
-    msg: u32,
-    wparam: windows::Win32::Foundation::WPARAM,
-    lparam: windows::Win32::Foundation::LPARAM,
-) -> windows::Win32::Foundation::LRESULT {
-    unsafe {
-        windows::Win32::UI::WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam)
-    }
-}
-
-/// The notch window is click-through, so it must not be the drag source: OLE
-/// sends drag feedback to that window and the target never sees a draggable
-/// thing over it. A small invisible window of our own works instead.
+/// The drag window must not be the click-through notch: OLE sends drag feedback
+/// there and the drop target never sees a live drag.
 fn drag_window() -> windows::Win32::Foundation::HWND {
     use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, RegisterClassW, WS_EX_TOOLWINDOW, WS_POPUP, WNDCLASSW,
+    };
+    extern "system" fn proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: windows::Win32::Foundation::WPARAM,
+        lparam: windows::Win32::Foundation::LPARAM,
+    ) -> windows::Win32::Foundation::LRESULT {
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    }
     HIDDEN.with(|h| {
         let mut hwnd = h.get();
         if hwnd == 0 {
             unsafe {
                 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-                use windows::Win32::UI::WindowsAndMessaging::{
-                    CreateWindowExW, RegisterClassW, WS_EX_TOOLWINDOW,
-                    WS_POPUP, WNDCLASSW,
-                };
                 let instance = GetModuleHandleW(None).unwrap_or_default();
                 let class = windows::core::w!("WinZalDrag");
-                // The class has to exist before a window can use it. Registering
-                // twice just fails harmlessly (already registered).
                 let wc = WNDCLASSW {
-                    lpfnWndProc: Some(default_proc),
+                    lpfnWndProc: Some(proc),
                     hInstance: instance.into(),
                     lpszClassName: class,
                     ..Default::default()
@@ -235,52 +259,52 @@ fn drag_window() -> windows::Win32::Foundation::HWND {
                     None,
                 );
                 match created {
-                    Ok(created) => hwnd = created.0 as isize,
-                    Err(e) => log_drag(&format!("could not create the drag window ({registered}) {e}")),
+                    Ok(w) => hwnd = w.0 as isize,
+                    Err(e) => log_drag(&format!("drag window failed ({registered}) {e}")),
                 }
             }
-            h.set(hwnd);
+            if hwnd != 0 {
+                h.set(hwnd);
+            }
         }
         HWND(hwnd as *mut std::ffi::c_void)
     })
 }
 
-/// A single Unicode-text item backed by an HGLOBAL copy.
+/// One clipboard-format blob. Covers both `CF_UNICODETEXT` and `CF_HDROP`, so
+/// text and files share a single data object and a single drag loop.
 #[implement(IDataObject)]
-struct TextObject {
-    handle: HGLOBAL,
+struct BlobObject {
+    cf_format: u16,
+    bytes: Vec<u8>,
 }
 
-impl TextObject {
-    fn new(bytes: &[u8]) -> Self {
-        unsafe {
-            let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).unwrap_or_default();
-            let ptr = GlobalLock(handle) as *mut u8;
-            if !ptr.is_null() {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
-                let _ = GlobalUnlock(handle);
-            }
-            Self { handle }
-        }
-    }
-}
-
-impl Default for TextObject {
-    fn default() -> Self {
-        Self { handle: HGLOBAL::default() }
+impl BlobObject {
+    fn new(cf_format: u16, bytes: &[u8]) -> Self {
+        Self { cf_format, bytes: bytes.to_vec() }
     }
 }
 
 #[allow(non_snake_case)]
-impl IDataObject_Impl for TextObject_Impl {
+impl IDataObject_Impl for BlobObject_Impl {
     fn GetData(&self, format: *const FORMATETC) -> WinResult<STGMEDIUM> {
         unsafe {
-            if (*format).cfFormat != CF_UNICODETEXT.0 {
+            log_drag(&format!("GetData cf={} wanted={}", (*format).cfFormat, self.cf_format));
+            if (*format).cfFormat != self.cf_format {
                 return Err(DV_E_FORMATETC.into());
             }
+            // A fresh copy per call: several targets ask more than once, and
+            // handing out the same HGLOBAL twice gets it freed twice.
+            let handle = GlobalAlloc(GMEM_MOVEABLE, self.bytes.len().max(1))?;
+            let ptr = GlobalLock(handle) as *mut u8;
+            if ptr.is_null() {
+                return Err(windows::Win32::Foundation::E_OUTOFMEMORY.into());
+            }
+            std::ptr::copy_nonoverlapping(self.bytes.as_ptr(), ptr, self.bytes.len());
+            let _ = GlobalUnlock(handle);
             Ok(STGMEDIUM {
                 tymed: TYMED_HGLOBAL.0 as u32,
-                u: STGMEDIUM_0 { hGlobal: self.handle },
+                u: STGMEDIUM_0 { hGlobal: handle },
                 pUnkForRelease: std::mem::ManuallyDrop::new(None),
             })
         }
@@ -292,7 +316,10 @@ impl IDataObject_Impl for TextObject_Impl {
 
     fn QueryGetData(&self, format: *const FORMATETC) -> HRESULT {
         unsafe {
-            if (*format).cfFormat == CF_UNICODETEXT.0 {
+            let same_format = (*format).cfFormat == self.cf_format;
+            let global = ((*format).tymed & TYMED_HGLOBAL.0 as u32) != 0;
+            log_drag(&format!("QueryGetData cf={} tymed={:x} ok={}", (*format).cfFormat, (*format).tymed, same_format && global));
+            if same_format && global {
                 HRESULT(0)
             } else {
                 DV_E_FORMATETC
@@ -316,7 +343,12 @@ impl IDataObject_Impl for TextObject_Impl {
         Err(E_NOTIMPL.into())
     }
 
-    fn DAdvise(&self, _: *const FORMATETC, _: u32, _: windows::core::Ref<'_, IAdviseSink>) -> WinResult<u32> {
+    fn DAdvise(
+        &self,
+        _: *const FORMATETC,
+        _: u32,
+        _: windows::core::Ref<'_, IAdviseSink>,
+    ) -> WinResult<u32> {
         Err(OLE_E_ADVISENOTSUPPORTED.into())
     }
 
@@ -341,7 +373,6 @@ impl IDropSource_Impl for TextSource_Impl {
             (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000 == 0)
                 && (GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16 & 0x8000 == 0)
         };
-        log_drag(&format!("qcd escape={} keys={:?} released={up}", escape.as_bool(), keys.0));
         if escape.as_bool() {
             return DRAGDROP_S_CANCEL;
         }

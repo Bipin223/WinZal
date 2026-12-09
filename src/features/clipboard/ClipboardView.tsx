@@ -193,9 +193,9 @@ export function ClipboardView() {
               key={item.id}
               layout
               transition={springs.snappy}
-              initial={{ opacity: 0, transform: "scale(0.94)" }}
-              animate={{ opacity: 1, transform: "scale(1)" }}
-              exit={{ opacity: 0, transform: "scale(0.94)", transition: fade }}
+              initial={{ opacity: 0, }}
+              animate={{ opacity: 1, }}
+              exit={{ opacity: 0, transition: fade }}
               className="group relative h-full w-[128px] shrink-0"
             >
               <Card
@@ -288,20 +288,21 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
   // Images and copied image files fill the card (not in presentation mode).
   const isImage = !!item.thumbnail && !hidden;
 
+  // Drag starts right here, the same way it does for text.
   return (
     <button
       onClick={props.onClick}
-      // Drag the item into another app (Discord, Explorer, a browser). A native
-      // OLE drag starts on pointer-down and owns the gesture; the clipboard is
-      // set first so a dropped-to-nothing drag still pastes with Ctrl+V.
+      // Drag out on pointer-down, the gesture that already works for text: the
+      // native drag takes over the mouse from there. A plain click still copies.
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         beginDragOut();
         props.onDragStart();
         void (async () => {
-          const paths = await clipboard.dragFiles(item.id);
-          await clipboard.copy(item.id);
-          await startDrag(paths.length > 0 ? { kind: "files", paths } : { kind: "text", text: item.text });
+          const paths = await clipboard.dragFiles(item.id).catch(() => []);
+          // Real files (an image is a PNG on disk) leave as files; text/link as text.
+          const accepted = await startDrag(paths.length > 0 ? { kind: "files", paths } : { kind: "text", text: item.text });
+          if (!accepted) await clipboard.copy(item.id).catch(() => {});
           endDragOut();
         })();
       }}
