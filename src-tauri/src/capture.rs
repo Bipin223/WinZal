@@ -23,12 +23,12 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetSystemMetrics, GetWindowDisplayAffinity, SetForegroundWindow,
-    SetWindowDisplayAffinity, SetWindowPos, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, WINDOW_DISPLAY_AFFINITY, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
+    AllowSetForegroundWindow, GetSystemMetrics, GetWindowDisplayAffinity,
+    SetWindowDisplayAffinity, SetWindowPos, ASFW_ANY,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_SHOWNORMAL,
+    HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    WINDOW_DISPLAY_AFFINITY, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
 };
 
 use crate::clipboard::{local_stamp, pictures_dir};
@@ -111,9 +111,16 @@ pub async fn screen_capture_region(window: tauri::WebviewWindow, app: tauri::App
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         )
     };
-    tokio::time::sleep(Duration::from_millis(30)).await;
-
-    let result = tauri::async_runtime::spawn_blocking(capture_region).await;
+    // The whole capture runs on a worker thread. This command is invoked from
+    // the notch's own UI thread, and a process that blocks its window queue
+    // cannot create and show another window — which is what made Snipping
+    // Tool take 1-2 s to appear.
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        // DWM needs a moment to apply the capture exclusion.
+        std::thread::sleep(Duration::from_millis(30));
+        capture_region()
+    })
+    .await;
 
     let affinity = previous.unwrap_or(WDA_NONE);
     let _ = unsafe { SetWindowDisplayAffinity(HWND(raw as *mut _), affinity) };
@@ -133,41 +140,26 @@ pub async fn screen_capture_region(window: tauri::WebviewWindow, app: tauri::App
     result.map_err(|error| error.to_string())?
 }
 
-/// `ms-screenclip:` sometimes opens the overlay without taking focus, because
-/// it was launched by a just-hidden topmost window. The overlay then draws but
-/// its crosshair does not receive the pointer, which looks like a frozen cursor.
-/// Bring it forward explicitly; if the title is localized, the plain launch
-/// still works and this simply times out.
-/// `ms-screenclip:` sometimes opens the overlay without taking focus, because
-/// it was launched by a just-hidden topmost window. The overlay then draws but
-/// its crosshair does not receive the pointer, which looks like a frozen cursor.
-/// Bring it forward explicitly; if the title is localized, the plain launch
-/// still works and this simply times out.
-fn focus_snip_overlay() {
-    for _ in 0..25 {
-        if let Ok(hwnd) = unsafe { FindWindowW(None, w!("Snipping Tool Overlay")) } {
-            if !hwnd.is_invalid() {
-                let _ = unsafe { SetForegroundWindow(hwnd) };
-                return;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(80));
-    }
-}
-
 fn capture_region() -> Result<CaptureResult, String> {
     let before = unsafe { GetClipboardSequenceNumber() };
     // Launch through ShellExecuteW: no cmd.exe process to spin up, so the
-    // overlay appears without the ~200 ms console-spawn delay.
+    // overlay appears without the ~200 ms console-spawn delay. Allow the
+    // handoff first so Windows does not treat the overlay as a background
+    // launch waiting on the foreground lock.
     unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
         let code = ShellExecuteW(None, w!("open"), w!("ms-screenclip:"), None, None, SW_SHOWNORMAL);
         // ShellExecuteW returns a value <= 32 on failure.
         if code.0 as isize <= 32 {
             return Err("Could not open the screen selector".into());
         }
     }
-    focus_snip_overlay();
 
+    // Wait for the capture. Deliberately do NOT call SetForegroundWindow on
+    // the overlay: on a window that is still being created Windows both
+    // ignores the call and leaves the overlay active-but-not-foreground, which
+    // made it ask Snipping Tool's UI thread for focus and blocked its first
+    // paint for ~2 s. Snipping Tool takes focus by itself once it is ready.
     let started = Instant::now();
     // Esc is the Snipping Tool's cancel key. Polling it lets the notch come
     // back immediately instead of staying hidden until a timeout.
@@ -176,7 +168,7 @@ fn capture_region() -> Result<CaptureResult, String> {
         if (esc as u16) & 0x8000 != 0 {
             return Err("Screen capture cancelled.".into());
         }
-        std::thread::sleep(Duration::from_millis(80));
+        std::thread::sleep(Duration::from_millis(15));
         if unsafe { GetClipboardSequenceNumber() } == before {
             continue;
         }
