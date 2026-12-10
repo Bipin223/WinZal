@@ -264,6 +264,10 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
       // Same gesture as the Clipboard tiles: the drag starts on pointer-down.
       onPointerDown={(e) => {
         if (e.button !== 0) return;
+        // Action controls (Copy/Convert/Reveal/Remove, Preview, Ask AI) sit
+        // inside this wrapper; starting a Win32 drag on their pointer-down
+        // swallowed the click, so Remove never fired.
+        if ((e.target as HTMLElement).closest("[data-card-action]")) return;
         beginDragOut();
         void (async () => {
           if (isText) {
@@ -298,6 +302,7 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
           none` made every button dead, and the card underneath swallowed the
           press. It stays invisible when the pointer is elsewhere, but the
           buttons are always live so a click cannot miss. */}
+      <div className="contents" data-card-action onPointerDown={(e) => e.stopPropagation()}>
       <CardActionCapsule className="absolute top-1.5 left-1/2 z-20 -translate-x-1/2 -translate-y-0.5 opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:opacity-100">
         <CardCapsuleButton label={copied ? t("Copied") : t("Copy")} icon={Copy} copied={copied} onClick={onCopy} />
         {!isText && item.kind !== "other" && <CardCapsuleButton label={t("Convert")} icon={ArrowsLeftRight} onClick={onConvert} />}
@@ -315,6 +320,7 @@ function Card({ item, copied, onCopy, onPreview, onRemove, onConvert }: { item: 
         className="absolute bottom-1.5 left-1/2 z-20 -translate-x-1/2 translate-y-0.5 opacity-0 transition-[opacity,transform] duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:opacity-100"
         onClick={() => void ask()}
       />
+      </div>
     </div>
   );
 }

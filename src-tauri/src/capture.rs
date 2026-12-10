@@ -5,9 +5,7 @@
 //! excluded from the capture (without hiding, so recordings don't blink).
 
 use std::borrow::Cow;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use arboard::{Clipboard, ImageData};
@@ -24,6 +22,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetSystemMetrics, GetWindowDisplayAffinity, SetForegroundWindow,
     SetWindowDisplayAffinity, SetWindowPos, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
@@ -36,8 +36,6 @@ use crate::clipboard::{local_stamp, pictures_dir};
 /// Time for DWM to apply the capture exclusion (or hide the window on older
 /// systems) before the desktop pixels are read.
 const SETTLE: Duration = Duration::from_millis(120);
-/// Hide cmd.exe's console when launching the Snipping Tool URI.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Serialize)]
 pub struct CaptureResult {
@@ -113,7 +111,7 @@ pub async fn screen_capture_region(window: tauri::WebviewWindow, app: tauri::App
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
         )
     };
-    tokio::time::sleep(Duration::from_millis(180)).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
 
     let result = tauri::async_runtime::spawn_blocking(capture_region).await;
 
@@ -159,11 +157,15 @@ fn focus_snip_overlay() {
 
 fn capture_region() -> Result<CaptureResult, String> {
     let before = unsafe { GetClipboardSequenceNumber() };
-    Command::new("cmd")
-        .args(["/C", "start", "", "ms-screenclip:"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(|error| format!("Could not open the screen selector: {error}"))?;
+    // Launch through ShellExecuteW: no cmd.exe process to spin up, so the
+    // overlay appears without the ~200 ms console-spawn delay.
+    unsafe {
+        let code = ShellExecuteW(None, w!("open"), w!("ms-screenclip:"), None, None, SW_SHOWNORMAL);
+        // ShellExecuteW returns a value <= 32 on failure.
+        if code.0 as isize <= 32 {
+            return Err("Could not open the screen selector".into());
+        }
+    }
     focus_snip_overlay();
 
     let started = Instant::now();

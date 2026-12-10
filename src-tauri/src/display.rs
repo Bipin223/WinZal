@@ -25,7 +25,7 @@ use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW,
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetShellWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowPos, ShowWindow, GWL_EXSTYLE, GW_OWNER,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WS_EX_TOPMOST,
+    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WS_EX_TOPMOST,
 };
 
 use crate::hit_test::HitState;
@@ -210,6 +210,7 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             let foreground = unsafe { GetForegroundWindow() };
             let fullscreen = foreground != own && covers_monitor(foreground, own);
             let app_id = foreground_app(foreground);
+            let app_id_for_overlay = app_id.clone();
             let title = window_title(foreground);
             let gaming = match mode.as_str() {
                 "always" => true,
@@ -221,7 +222,6 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 last_fullscreen = fullscreen;
                 let _ = app.emit("notch://fullscreen", fullscreen);
             }
-            let shell_foreground = app_id.eq_ignore_ascii_case("explorer.exe");
             if app_id != last_app || title != last_title || fullscreen_changed || gaming != last_gaming {
                 last_app = app_id.clone();
                 last_title = title.clone();
@@ -242,11 +242,15 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                     let _ = window.show();
                     if overlay.is_none() {
                         let _ = window.set_always_on_top(true);
+                        raise_topmost(own);
                     }
                     // Let the click-through state be set again after show() (the poll caches the old one).
                     app.state::<HitState>().refresh();
                 }
             }
+
+            // Once, per tick: the capture flow holds this while Snipping Tool runs.
+            let guarded = app.state::<ShowGuard>().held();
 
             // Recording overlays (Snipping Tool, Game Bar, OBS, ...) stay above
             // the notch. Check often enough to catch the toolbar appearing, but
@@ -254,11 +258,15 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             if !hidden && overlay_at.elapsed() >= Duration::from_millis(800) {
                 overlay = recording_overlay(own);
                 overlay_at = Instant::now();
-                // Explorer owns Task View, the taskbar and the desktop. Reasserting
-                // topmost here makes Task View animate underneath the notch and
-                // fight the shell; leave it alone while the shell is foreground.
-                if overlay.is_none() && !shell_foreground {
-                    let _ = window.set_always_on_top(true);
+                // Recording overlays must stay above the notch — nothing else
+                // may. Reassert topmost for every foreground app, Explorer
+                // included: skipping the shell let a freshly opened File
+                // Explorer window cover the notch.
+                if overlay.is_none() && !guarded {
+                    if !is_system_overlay_foreground(foreground, &app_id_for_overlay) {
+                        let _ = window.set_always_on_top(true);
+                        raise_topmost(own);
+                    }
                 }
             }
 
@@ -270,21 +278,29 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
                 if !unsafe { IsWindowVisible(own).as_bool() } {
                     let _ = window.show();
                     let _ = unsafe { ShowWindow(own, SW_SHOW) };
-                    if overlay.is_none() {
+                    if overlay.is_none() && !guarded {
                         let _ = window.set_always_on_top(true);
+                        raise_topmost(own);
                     }
                     app.state::<HitState>().refresh();
                 }
             }
             // A notification must stay above fullscreen media, not just the
             // currently focused window. Reapply while it is visible.
-            if notify && !hidden && overlay.is_none() {
+            if notify && !hidden && overlay.is_none() && !guarded {
                 let _ = window.set_always_on_top(true);
             }
-            // New foreground window: reapply the normal topmost style. Skip the
-            // shell so Task View keeps the top spot while it is open.
-            if !hidden && foreground != last_foreground && overlay.is_none() && !shell_foreground {
-                let _ = window.set_always_on_top(true);
+            // New foreground window: reapply the normal topmost style. A
+            // recorder taking focus is handled FIRST, so WinZal drops below the
+            // overlay immediately instead of waiting for the 800 ms tick.
+            if !hidden && foreground != last_foreground {
+                if is_recording_overlay_process(&app_id_for_overlay) {
+                    overlay = Some(foreground);
+                    overlay_at = Instant::now();
+                } else if overlay.is_none() && !guarded && !is_system_overlay_foreground(foreground, &app_id_for_overlay) {
+                    let _ = window.set_always_on_top(true);
+                    raise_topmost(own);
+                }
             }
             // Topmost, but directly below the recording overlay when one exists.
             if !hidden {
@@ -350,6 +366,62 @@ fn window_title(hwnd: HWND) -> String {
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
 
+/// Window class name, lowercased. Used to tell real shell surfaces (Task View,
+/// the Start/search hosts) apart from ordinary File Explorer windows, which are
+/// also `explorer.exe` but must never push the notch down.
+fn window_class(hwnd: HWND) -> String {
+    let mut buf = [0u16; 256];
+    let len = unsafe { GetClassNameW(hwnd, &mut buf) }.max(0) as usize;
+    String::from_utf16_lossy(&buf[..len]).to_lowercase()
+}
+
+/// Windows 10+ hides UWP / suspended windows with a DWM cloak instead of
+/// destroying them. A cloaked window is invisible to the user and must never be
+/// treated as a live recording overlay.
+fn is_cloaked(hwnd: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    let mut cloaked: u32 = 0;
+    let ok = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    ok.is_ok() && cloaked != 0
+}
+
+/// True only for genuine Windows shell *overlays* that legitimately sit above
+/// everything: Start, Search, the taskbar flyouts and Task View / Alt-Tab.
+/// File Explorer is `explorer.exe` too — it must return false.
+fn is_system_overlay_foreground(foreground: HWND, app_id: &str) -> bool {
+    if matches!(
+        app_id,
+        "startmenuexperiencehost.exe" | "searchhost.exe" | "shellexperiencehost.exe"
+    ) {
+        return true;
+    }
+    let class = window_class(foreground);
+    matches!(class.as_str(), "multitaskingviewframe" | "xamlexplorerhostislandwindow")
+}
+
+/// Win32-level topmost. `set_always_on_top` covers the normal case; this is the
+/// backstop that also wins over a window that grabbed topmost after us.
+fn raise_topmost(own: HWND) {
+    unsafe {
+        let _ = SetWindowPos(
+            own,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
 /// Topmost overlays owned by recorders. The notch stays above normal windows
 /// but is inserted below these, so recording controls are never covered.
 fn is_recording_overlay_process(name: &str) -> bool {
@@ -381,6 +453,20 @@ unsafe extern "system" fn find_overlay(hwnd: HWND, lparam: LPARAM) -> BOOL {
     let search = &mut *(lparam.0 as *mut OverlaySearch);
     if hwnd == search.own || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
         return true.into();
+    }
+    // A cloaked window is invisible (suspended UWP, virtual desktop). Recorders
+    // leave plenty of those around; treating one as an overlay would shove the
+    // notch underneath every normal app.
+    if is_cloaked(hwnd) {
+        return true.into();
+    }
+    // Tiny topmost windows are recorders' helper/status stubs, not the toolbar.
+    let mut rect = RECT::default();
+    if GetWindowRect(hwnd, &mut rect).is_ok() {
+        let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+        if w < 40 || h < 20 {
+            return true.into();
+        }
     }
     if !is_recording_overlay_process(&foreground_app(hwnd)) {
         return true.into();

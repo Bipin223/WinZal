@@ -35,19 +35,27 @@ export function ImagePreviewPane({ preview, onCopy, onClose }: { preview: Loaded
             exit={{ opacity: 0, filter: "blur(4px)", transition: content.exit }}
           />
         </AnimatePresence>
-      </div>
-      <div className="flex w-full items-center justify-between" style={{ maxWidth: Math.max(preview.w, 240) }}>
-        <span className="tabular flex items-center gap-1 text-caption text-label-3">
-          <ArrowsOutSimple size={11} weight="bold" /> {preview.width} × {preview.height}
-        </span>
-        <div className="flex gap-0.5">
+        {/* Frosted dark glass pill, INSIDE the photo at its top-right corner.
+            It is a child of the pane, so it fades out with the same exit
+            animation as the preview itself. */}
+        <motion.div
+          className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-full border border-white/15 bg-black/65 p-1 shadow-[0_4px_14px_rgba(0,0,0,0.45)] backdrop-blur-md"
+          initial={{ opacity: 0, scale: 0.92 }}
+          animate={{ opacity: 1, scale: 1, transition: { ...content.enter, delay: 0.1 } }}
+          exit={{ opacity: 0, scale: 0.94, transition: content.exit }}
+        >
           <HeaderButton label={t("Copy")} onClick={onCopy}>
             <Copy size={13} weight="bold" />
           </HeaderButton>
           <HeaderButton label={t("Close preview")} onClick={onClose}>
             <X size={13} weight="bold" />
           </HeaderButton>
-        </div>
+        </motion.div>
+      </div>
+      <div className="flex w-full items-center justify-between" style={{ maxWidth: Math.max(preview.w, 240) }}>
+        <span className="tabular flex items-center gap-1 text-caption text-label-3">
+          <ArrowsOutSimple size={11} weight="bold" /> {preview.width} × {preview.height}
+        </span>
       </div>
     </motion.div>
   );

@@ -250,6 +250,10 @@ pub fn clipboard_clear(app: AppHandle, state: State<'_, ClipboardState>) {
     let before = entries.len();
     entries.retain(|e| e.item.pinned);
     let changed = entries.len() != before;
+    // Nothing left: a cleared clipboard starts again at 1.
+    if entries.is_empty() {
+        *state.next_id.lock().unwrap() = 0;
+    }
     drop(entries);
     if changed {
         emit(&app, &state);
@@ -453,6 +457,30 @@ fn add(state: &ClipboardState, content: Content) {
     // Same text copied again: refresh it and move it below the pins.
     if let Content::Text(new) = &content {
         if let Some(i) = entries.iter().position(|e| matches!(&e.content, Content::Text(t) if t == new)) {
+            if entries[i].item.pinned {
+                entries[i].item.copied_at = now_ms();
+                return;
+            }
+            let mut entry = entries.remove(i);
+            entry.item.copied_at = now_ms();
+            insert_entry(&mut entries, entry);
+            return;
+        }
+    }
+
+    // Same image copied again: Windows re-publishes the clipboard sequence a
+    // second time after a Snipping Tool capture, so without this one screenshot
+    // produced two identical tiles (and burned two numbers).
+    if let Content::Image(new) = &content {
+        if let Some(i) = entries.iter().position(|e| {
+            matches!(
+                &e.content,
+                Content::Image(old)
+                    if old.width == new.width
+                        && old.height == new.height
+                        && (old.png == new.png || old.thumbnail == new.thumbnail)
+            )
+        }) {
             if entries[i].item.pinned {
                 entries[i].item.copied_at = now_ms();
                 return;

@@ -205,12 +205,18 @@ export function ClipboardView() {
                 copied={copied === item.id}
                 selected={previewId === item.id}
                 onClick={() => (item.thumbnail && !hidden ? setPreviewId((p) => (p === item.id ? null : item.id)) : void copy(item.id))}
-                onDragStart={() => void copy(item.id)}
               />
+              {/* N1 · Frosted glass corner pill: capture order, 1 = first taken. */}
+              <span
+                aria-label={`Item ${item.id}`}
+                className="pointer-events-none tabular absolute top-1.5 left-1.5 z-[8] flex h-[20px] min-w-[20px] items-center justify-center rounded-full border border-white/20 bg-black/70 px-1.5 text-[10.5px] font-bold text-white shadow-[0_2px_8px_rgba(0,0,0,0.45)] backdrop-blur-md transition-opacity duration-150 group-hover:opacity-0"
+              >
+                {item.id}
+              </span>
               {item.pinned && (
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute top-1.5 left-1.5 z-[8] flex size-[18px] items-center justify-center rounded-full border border-[#ffd60a]/35 bg-black/65 text-[#ffd60a] transition-opacity duration-150 group-hover:opacity-0"
+                  className="pointer-events-none absolute top-1.5 right-1.5 z-[8] flex size-[18px] items-center justify-center rounded-full border border-[#ffd60a]/35 bg-black/65 text-[#ffd60a] transition-opacity duration-150 group-hover:opacity-0"
                 >
                   <PushPin size={9} weight="fill" />
                 </span>
@@ -282,7 +288,7 @@ function usePreview(id: number | null): LoadedPreview | null {
   return data;
 }
 
-function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boolean; selected: boolean; onClick: () => void; onDragStart: () => void }) {
+function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boolean; selected: boolean; onClick: () => void }) {
   const { item, now, copied, hidden } = props;
   const KindIcon = kindIcon[item.kind];
   // Images and copied image files fill the card (not in presentation mode).
@@ -292,17 +298,15 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
   return (
     <button
       onClick={props.onClick}
-      // Drag out on pointer-down, the gesture that already works for text: the
-      // native drag takes over the mouse from there. A plain click still copies.
+      // Drag out on pointer-down. A drag is strictly a drag: it must not copy,
+      // must not flash "Copied", and must not re-order or renumber the tile.
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         beginDragOut();
-        props.onDragStart();
         void (async () => {
           const paths = await clipboard.dragFiles(item.id).catch(() => []);
           // Real files (an image is a PNG on disk) leave as files; text/link as text.
-          const accepted = await startDrag(paths.length > 0 ? { kind: "files", paths } : { kind: "text", text: item.text });
-          if (!accepted) await clipboard.copy(item.id).catch(() => {});
+          await startDrag(paths.length > 0 ? { kind: "files", paths } : { kind: "text", text: item.text });
           endDragOut();
         })();
       }}
@@ -330,7 +334,9 @@ function Card(props: { item: ClipItem; now: number; hidden: boolean; copied: boo
         </span>
       </div>
 
-      <div className="relative z-[3] min-w-0">{hidden ? <Redacted lines={3} className="relative" /> : <Body item={item} />}</div>
+      <div className={`relative z-[3] min-w-0 ${item.kind === "text" || item.kind === "link" ? "pt-7" : ""}`}>
+        {hidden ? <Redacted lines={3} className="relative" /> : <Body item={item} />}
+      </div>
 
       <AnimatePresence>
         {copied && (
