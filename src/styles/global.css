@@ -45,17 +45,15 @@ body {
  * hover only with a real mouse. The press spring is tuned globally.
  */
 :root {
-  --press-duration: 140ms;
+  /* Press feedback is instant: the scale lands on touch-down and springs back
+     on release. No colour ramp, no lingering fade after the click. */
+  --press-duration: 90ms;
   --press-ease: var(--ease-out);
-  --press-scale: 0.94;
+  --press-scale: 0.92;
   --press-wide-scale: 0.985;
 }
 .pressable {
-  transition:
-    transform var(--press-duration) var(--press-ease),
-    background-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+  transition: transform var(--press-duration) var(--press-ease);
 }
 .pressable:active {
   transform: scale(var(--press-scale));
@@ -64,13 +62,19 @@ body {
 .pressable.pressable-wide:active {
   transform: scale(var(--press-wide-scale));
 }
+/* Fill buttons still darken while held, but instantly — the colour is part of
+   the touch, not an animation that outlives it. */
+.pressable-fill:active {
+  background-color: var(--color-fill-3);
+  transition: transform var(--press-duration) var(--press-ease), background-color 0ms;
+}
+.pressable-fill {
+  transition: transform var(--press-duration) var(--press-ease), background-color 140ms ease-out;
+}
 @media (hover: hover) and (pointer: fine) {
   .pressable-fill:hover {
     background-color: var(--color-fill-2);
   }
-}
-.pressable-fill:active {
-  background-color: var(--color-fill-3);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -632,11 +636,11 @@ body {
 
 /* Liquid buttons: subtle morph and a moving specular sheen, not a color change. */
 [data-material="liquid"] .pressable {
-  transition-duration: 180ms;
+  transition-duration: 90ms;
   transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 [data-material="liquid"] .pressable:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 [data-material="liquid"] .pressable-fill {
   background-image: linear-gradient(

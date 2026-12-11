@@ -216,6 +216,15 @@ export function VaultEditIcon({ size = 14, className }: Props) {
   );
 }
 
+/** Solid SF trash can for Delete. */
+export function VaultTrashIcon({ size = 14, className }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M9.2 2.6a1.6 1.6 0 0 0-1.6 1.6v.4H4.4a1.15 1.15 0 0 0 0 2.3h15.2a1.15 1.15 0 0 0 0-2.3h-3.2v-.4a1.6 1.6 0 0 0-1.6-1.6H9.2Zm-3.6 5.7.7 11.1a2.1 2.1 0 0 0 2.1 2h7.2a2.1 2.1 0 0 0 2.1-2l.7-11.1H5.6Zm4 2.5a.95.95 0 0 1 1.9 0v7.6a.95.95 0 0 1-1.9 0v-7.6Zm3.3 0a.95.95 0 0 1 1.9 0v7.6a.95.95 0 0 1-1.9 0v-7.6Z" />
+    </svg>
+  );
+}
+
 /** Solid chunky Apple Passwords-style key for Copy Password. */
 export function VaultKeyIcon({ size = 14, className }: Props) {
   return (

@@ -17,9 +17,10 @@ import {
   VaultEyeIcon,
   VaultEyeSlashIcon,
   VaultKeyIcon,
+  VaultTrashIcon,
   VaultUserIcon,
 } from "../../ui/glyphs";
-import { content, tick } from "../../design/motion";
+import { content, springs, tick } from "../../design/motion";
 import { createStore } from "../../lib/store";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { Button, Empty, Segmented, Skeleton } from "../../ui/controls";
@@ -502,15 +503,19 @@ function List(props: {
           <div className="flex h-full items-center justify-center text-body text-label-3">{t("Nothing found")}</div>
         ) : props.kind === "password" ? (
           <div className="flex flex-col gap-1.5">
-            {items.map((item, i) => (
-              <PasswordRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />
-            ))}
+            <AnimatePresence initial={false}>
+              {items.map((item, i) => (
+                <PasswordRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />
+              ))}
+            </AnimatePresence>
           </div>
         ) : props.kind === "token" ? (
           <div className="flex flex-col gap-1.5">
-            {items.map((item, i) => (
-              <TokenRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />
-            ))}
+            <AnimatePresence initial={false}>
+              {items.map((item, i) => (
+                <TokenRow key={item.id} item={item} index={i} run={props.run} onEdit={() => props.onEdit(item)} />
+              ))}
+            </AnimatePresence>
           </div>
         ) : (
           <Codes items={items} show={showCodes} run={props.run} />
@@ -548,9 +553,14 @@ function Row(props: { index: number; children: ReactNode; onClick?: () => void; 
 function CredentialRow(props: { index: number; children: ReactNode }) {
   return (
     <motion.div
-      initial={{ opacity: 0, transform: "translateY(4px)" }}
-      animate={{ opacity: 1, transform: "translateY(0px)", transition: { ...content.enter, delay: 0.05 + props.index * 0.035 } }}
-      className="flex min-h-[46px] items-center gap-2.5 rounded-[12px] bg-fill-1 px-2.5 py-2"
+      layout="position"
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scaleY: 0.9, minHeight: 0, height: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0 }}
+      transition={{ ...springs.snappy, opacity: { duration: 0.22, ease: [0.23, 1, 0.32, 1] } }}
+      // Entry keeps the calm staggered reveal the rest of the list uses.
+      style={{ transformOrigin: "50% 0%", animationDelay: `${0.05 + props.index * 0.035}s` }}
+      className="flex min-h-[46px] items-center gap-2.5 overflow-hidden rounded-[12px] bg-fill-1 px-2.5 py-2"
     >
       {props.children}
     </motion.div>
@@ -659,7 +669,20 @@ function CopyPill({ copied, label, children }: { copied: boolean; label: string;
 const revealStore = createStore<{ id: string; password: string } | null>(null);
 let revealTimer: number | undefined;
 
-function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Promise<void>) => Promise<void>; onEdit: () => void }) {
+/**
+ * Row-level delete: one tap, done. No arm/confirm state and no colour change —
+ * the click removes the entry immediately and the row's exit animates out.
+ */
+function useRowDelete(item: VaultItem, run: (a: () => Promise<void>) => Promise<void>) {
+  return { remove: () => void run(() => vault.remove(item.id)) };
+}
+
+function PasswordRow(props: {
+  item: VaultItem;
+  index: number;
+  run: (a: () => Promise<void>) => Promise<void>;
+  onEdit: () => void;
+}) {
   const { item, run } = props;
   const revealed = revealStore.use();
   const shown = revealed?.id === item.id ? revealed.password : null;
@@ -669,6 +692,7 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
     if (password !== null) revealTimer = window.setTimeout(() => revealStore.set(null), REVEAL_MS);
   };
   const [feedback, showFeedback, copiedField] = useFeedback(item.id);
+  const del = useRowDelete(item, run);
 
   const copy = (field: "username" | "password") =>
     void run(async () => {
@@ -734,6 +758,15 @@ function PasswordRow(props: { item: VaultItem; index: number; run: (a: () => Pro
           >
             <VaultEditIcon size={13} />
           </button>
+          <button
+            type="button"
+            aria-label={t("Delete")}
+            title={t("Delete")}
+            onClick={del.remove}
+            className="pressable flex size-6 cursor-pointer items-center justify-center rounded-full text-label-3 hover:text-red active:text-red"
+          >
+            <VaultTrashIcon size={14} />
+          </button>
         </div>
       </div>
     </CredentialRow>
@@ -750,6 +783,7 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
     if (val !== null) revealTimer = window.setTimeout(() => revealStore.set(null), REVEAL_MS);
   };
   const [feedback, showFeedback, copiedField] = useFeedback(item.id);
+  const del = useRowDelete(item, run);
   const hasUrl = !!item.username;
 
   const copy = (field: "username" | "password") =>
@@ -817,6 +851,15 @@ function TokenRow(props: { item: VaultItem; index: number; run: (a: () => Promis
             className="flex size-6 cursor-pointer items-center justify-center rounded-[7px] text-label-3 transition-[transform,color] duration-100 active:scale-[0.86]"
           >
             <VaultEditIcon size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label={t("Delete")}
+            title={t("Delete")}
+            onClick={del.remove}
+            className="pressable flex size-6 cursor-pointer items-center justify-center rounded-full text-label-3 hover:text-red active:text-red"
+          >
+            <VaultTrashIcon size={14} />
           </button>
         </div>
       </div>
