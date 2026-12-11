@@ -101,6 +101,7 @@ export function LyricEffect({
       np={np}
       preview={preview}
       fillColor={fillColor}
+      lineKey={lineKey}
     />
   );
 }
@@ -193,11 +194,13 @@ function WordProgress({
   np,
   preview,
   fillColor,
+  lineKey,
 }: {
   animation: "fill" | "liquid";
   text: string;
   start: number;
   end: number;
+  lineKey: number;
   wordTimes?: LyricWordTime[] | null;
   np: NowPlaying | null;
   preview: boolean;
@@ -282,7 +285,10 @@ function WordProgress({
   });
 
   return (
-    <span className={`lab-line lab-mode-${animation} lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
+    <span
+      key={`${lineKey}:${text}`}
+      className={`lab-line lab-mode-${animation} lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}
+    >
       {words.map((word, i) => (
         <span
           key={i}
@@ -646,7 +652,10 @@ function ContinuousFillText({
   });
 
   return (
-    <span className={`lab-line lab-mode-fill lab-fill-continuous lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}>
+    <span
+      key={`${lineKey}:${text}`}
+      className={`lab-line lab-mode-fill lab-fill-continuous lab-fill-color-${fillColor}${np && !np.isPlaying ? " lyr-paused" : ""}`}
+    >
       <span ref={wrapRef} className="lab-w">
         <span className="lab-base">{lineText}</span>
         <span ref={fillRef} className="lab-fill lab-fill-right">{lineText}</span>

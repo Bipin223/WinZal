@@ -238,6 +238,30 @@ body {
   justify-content: center;
   white-space: nowrap;
   line-height: inherit;
+  /* A new line fades up instead of cutting in. Only opacity/filter animate, so
+     the word sweep, its clock and the notch width are untouched. */
+  animation: lyric-line-in 0.34s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes lyric-line-in {
+  from {
+    opacity: 0;
+    filter: blur(2.6px);
+    transform: translateY(3px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-line {
+    animation: lyric-line-in-reduced 0.2s ease-out both;
+  }
+  @keyframes lyric-line-in-reduced {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
 }
 .lab-w {
   position: relative;
