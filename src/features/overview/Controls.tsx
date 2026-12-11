@@ -749,66 +749,24 @@ const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon }[] = [
   { id: "shutdown", label: "Shut down", icon: SfPowerIcon },
 ];
 
-/** Minimal, icon-only power actions. */
+/** Minimal, icon-only power actions. Every one fires on the first press. */
 export function PowerActions() {
-  const [confirm, setConfirm] = useState<PowerAction | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const run = (id: PowerAction) => {
-    if (id === "lock" || id === "sleep") {
-      void systemControls.power(id);
-      return;
-    }
-    if (confirm === id) {
-      clearTimeout(timer.current);
-      setConfirm(null);
-      void systemControls.power(id);
-      return;
-    }
-    setConfirm(id);
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setConfirm(null), 3000);
-  };
-
   return (
     <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/12 bg-fill-1 px-1 py-0.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]">
-      {POWER_ACTIONS.map(({ id, label, icon: Icon }) => {
-        const armed = confirm === id;
-        return (
-          // Plain buttons: this row is a set of system actions, so a press must
-          // not move anything - no whileTap scale, no spring.
-          <button
-            key={id}
-            type="button"
-            onClick={() => run(id)}
-            className={`relative flex size-[22px] items-center justify-center rounded-full transition-colors duration-150 ${
-              armed ? "bg-red/15 text-red" : "text-label-2"
-            }`}
-            title={armed ? t("Sure?") : t(label)}
-            aria-label={t(label)}
-          >
-            <Icon size={13.5} />
-            {armed && (
-              <motion.span
-                className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-red/45"
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={springs.peek}
-              />
-            )}
-            {armed && (
-              <motion.span
-                className="absolute inset-x-1 bottom-0 h-0.5 origin-left rounded-full bg-red"
-                initial={{ scaleX: 1 }}
-                animate={{ scaleX: 0 }}
-                transition={{ duration: 3, ease: "linear" }}
-              />
-            )}
-          </button>
-        );
-      })}
+      {POWER_ACTIONS.map(({ id, label, icon: Icon }) => (
+        // Plain buttons: this row is a set of system actions, so a press must
+        // not move anything - no whileTap scale, no spring.
+        <button
+          key={id}
+          type="button"
+          onClick={() => void systemControls.power(id)}
+          className="relative flex size-[22px] items-center justify-center rounded-full text-label-2 transition-colors duration-150 hover:bg-fill-2 active:bg-fill-3 active:duration-0"
+          title={t(label)}
+          aria-label={t(label)}
+        >
+          <Icon size={13.5} />
+        </button>
+      ))}
     </div>
   );
 }

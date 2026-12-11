@@ -36,8 +36,7 @@ import { drop } from "../platform/drop";
 import { settings, updateSettings } from "../settings/store";
 import { useUnseen } from "../lib/changelog";
 import { nav, navigate } from "./nav";
-import { checkForUpdate, installUpdate, RELEASES_URL, update } from "../lib/update";
-import { systemControls } from "../platform/services";
+import { update } from "../lib/update";
 import { findTab, settingsTab, tabs, type NotchTab } from "./tabs";
 import { holdOpen, pinned, togglePin, useNotchState, type NotchStatus } from "./useNotchState";
 import { t } from "../i18n";
@@ -611,7 +610,6 @@ export function Notch() {
                 </AnimatePresence>
               </div>
               <Dock tabs={visible} activeId={tab.id} />
-              <AppDisabledOverlay />
             </OpenPanel>
           )}
         </NotchShape>
@@ -1318,97 +1316,3 @@ function OpenPanel({
   );
 }
 
-/**
- * Discontinued / mandatory-update gate rendered inside OpenPanel.
- * Renders zero DOM when neither `discontinued` nor `blocked` is active.
- */
-function AppDisabledOverlay() {
-  const u = update.use();
-  if (!u.discontinued && !u.blocked) return null;
-
-  const quitApp = async () => {
-    try {
-      const { exit } = await import("@tauri-apps/plugin-process");
-      await exit(0);
-    } catch {
-      window.close();
-    }
-  };
-
-  if (u.discontinued) {
-    return (
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-label="WinZal Discontinued"
-        className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 rounded-[inherit] bg-[#0b0b0d]/95 px-6 text-center backdrop-blur-md"
-      >
-        <div className="text-[15px] font-semibold tracking-[-0.01em] text-white">WinZal Discontinued</div>
-        <p className="max-w-[340px] text-[12px] leading-[17px] text-white/75">
-          {u.blockMessage ?? "WinZal has been discontinued and is no longer available."}
-        </p>
-        <div className="mt-1 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void quitApp()}
-            className="pressable rounded-full bg-white px-4 py-1.5 text-[12px] font-semibold text-black hover:bg-white/90"
-          >
-            Quit WinZal
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const isDownloading = u.phase === "downloading";
-  const isChecking = u.phase === "checking";
-  const isReady = u.phase === "available";
-  const pct = Math.max(0, Math.min(100, Math.round(u.progress * 100)));
-
-  return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-label="Update Required"
-      className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 rounded-[inherit] bg-[#0b0b0d]/95 px-6 text-center backdrop-blur-md"
-    >
-      <div className="text-[15px] font-semibold tracking-[-0.01em] text-white">Update Required</div>
-      <p className="max-w-[340px] text-[12px] leading-[17px] text-white/75">
-        {u.blockMessage ?? "This version of WinZal is no longer supported. Update to continue."}
-      </p>
-      {u.current && (
-        <div className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-medium tabular text-white/60">
-          Installed: v{u.current}
-        </div>
-      )}
-      <div className="mt-1 flex items-center gap-2">
-        <button
-          type="button"
-          disabled={isDownloading || isChecking}
-          onClick={() => {
-            if (isReady) void installUpdate();
-            else void checkForUpdate(false);
-          }}
-          className="pressable rounded-full bg-white px-4 py-1.5 text-[12px] font-semibold text-black hover:bg-white/90 disabled:opacity-60"
-        >
-          {isDownloading
-            ? pct > 0
-              ? `Downloading ${pct}%`
-              : "Downloading..."
-            : isChecking
-              ? "Checking..."
-              : isReady && u.version
-                ? `Install v${u.version}`
-                : "Check for Update"}
-        </button>
-        <button
-          type="button"
-          onClick={() => void systemControls.openUri(RELEASES_URL)}
-          className="pressable rounded-full bg-white/10 px-3.5 py-1.5 text-[12px] font-medium text-white/85 hover:bg-white/15 hover:text-white"
-        >
-          GitHub Releases
-        </button>
-      </div>
-    </div>
-  );
-}
