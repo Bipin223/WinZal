@@ -80,8 +80,8 @@ pub fn convert_probe(paths: Vec<String>) -> Probe {
 
 /// `quality`: 1ΓÇô100 (only matters for JPEG and lossy audio/video).
 /// `max_size`: optional longest image edge in px (images only).
-/// `gif_fps` / `gif_width`: GIF frame rate and longest edge; 480/360/720 are the
-/// usual picks. Absent means the long-standing 15 fps at 480 px.
+/// `gif_fps` / `gif_width` / `gif_colors`: GIF frame rate, longest edge and
+/// palette size. Absent means the long-standing 15 fps at 480 px, 192 colours.
 #[tauri::command]
 pub async fn convert_files(
     paths: Vec<String>,
@@ -90,10 +90,13 @@ pub async fn convert_files(
     max_size: Option<u32>,
     gif_fps: Option<u32>,
     gif_width: Option<u32>,
+    gif_colors: Option<u32>,
 ) -> Vec<Converted> {
     let gif = GifOptions {
         fps: gif_fps.unwrap_or(15).clamp(1, 60),
         width: gif_width.unwrap_or(480).clamp(16, 4096),
+        // 2 is the floor a GIF palette can express meaningfully; 256 its ceiling.
+        colors: gif_colors.unwrap_or(192).clamp(2, 256),
     };
     tauri::async_runtime::spawn_blocking(move || {
         paths
@@ -271,16 +274,21 @@ fn flatten_white(img: &DynamicImage) -> image::RgbImage {
     })
 }
 
-/** GIF frame rate and longest edge. Defaults match the old hard-coded 15 fps / 480 px. */
+/**
+ * GIF encoding knobs. Palette size is the cheapest size lever: it costs colour
+ * banding rather than sharpness, which is why a lower count keeps a bigger,
+ * higher-frame-rate GIF inside a file-size budget.
+ */
 #[derive(Clone, Copy)]
 struct GifOptions {
     fps: u32,
     width: u32,
+    colors: u32,
 }
 
 impl Default for GifOptions {
     fn default() -> Self {
-        Self { fps: 15, width: 480 }
+        Self { fps: 15, width: 480, colors: 192 }
     }
 }
 
@@ -299,10 +307,20 @@ fn convert_media(input: &Path, output: &Path, target: &str, quality: u8, gif: Gi
         "flac" => cmd.args(["-vn", "-c:a", "flac"]),
         "mp4" => cmd.args(["-c:v", "libx264", "-crf", &crf, "-preset", "medium", "-c:a", "aac", "-movflags", "+faststart"]),
         "webm" => cmd.args(["-c:v", "libvpx-vp9", "-crf", &crf, "-b:v", "0", "-c:a", "libopus"]),
-        // Even width keeps the lanczos scale on whole pixels; -1 keeps the
-        // aspect ratio. Out-of-range values are clamped by the caller.
+        // Palette pipeline instead of one-shot gif encoding: a single global
+        // palette is what keeps size down at high frame rates and resolutions.
+        // stats_mode=diff weights only the pixels that change between frames,
+        // dither=none stops the encoder spending bytes on noise, and the
+        // palette is capped so busy footage cannot push it back up.
+        // `-1` in scale keeps the aspect ratio; out-of-range values are clamped
+        // by the caller.
         "gif" => {
-            let filter = format!("fps={},scale={}:-1:flags=lanczos", gif.fps, gif.width);
+            let filter = format!(
+                "fps={fps},scale={w}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors={c}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+                fps = gif.fps,
+                w = gif.width,
+                c = gif.colors
+            );
             cmd.args(["-vf", &filter, "-loop", "0"])
         }
         _ => return Err("Zielformat f├╝r Audio/Video nicht verf├╝gbar".into()),

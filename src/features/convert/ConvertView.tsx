@@ -48,18 +48,36 @@ const sizes = [
   { value: "512", label: "512" },
 ];
 
-/** GIF frame rate. 15 matches the old fixed value; 12 and 24 are the other useful picks. */
+/**
+ * GIF frame rate. 30 is the default: most sources are 30 fps, and asking for
+ * more only duplicates frames, which inflates the file without adding motion.
+ */
 const gifFps = [
-  { value: "12", label: "12" },
   { value: "15", label: "15" },
   { value: "24", label: "24" },
+  { value: "30", label: "30" },
+  { value: "40", label: "40" },
 ];
 
 /** GIF longest edge in px. Smaller is a much smaller file. */
 const gifWidths = [
+  { value: "160", label: "160p" },
+  { value: "240", label: "240p" },
   { value: "360", label: "360p" },
   { value: "480", label: "480p" },
   { value: "720", label: "720p" },
+];
+
+/**
+ * GIF palette size. Fewer colours is the cheapest way to shrink a GIF — it
+ * costs banding, not sharpness — so this is the knob to reach for when a file
+ * has to fit a size limit.
+ */
+const gifPalettes = [
+  { value: "8", label: "8" },
+  { value: "32", label: "32" },
+  { value: "64", label: "64" },
+  { value: "192", label: "192" },
 ];
 
 type Mode = "files" | "units";
@@ -104,8 +122,9 @@ function FilesPanel() {
   const [target, setTarget] = useState<string | null>(null);
   const [quality, setQuality] = useState(85);
   const [size, setSize] = useState("0");
-  const [gifFpsValue, setGifFpsValue] = useState("15");
+  const [gifFpsValue, setGifFpsValue] = useState("30");
   const [gifWidthValue, setGifWidthValue] = useState("480");
+  const [gifColors, setGifColors] = useState("192");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<ConvertResult[] | null>(null);
   const [nothing, setNothing] = useState(false);
@@ -164,7 +183,7 @@ function FilesPanel() {
         target,
         quality,
         kind === "image" && size !== "0" ? Number(size) : null,
-        target === "gif" ? { fps: Number(gifFpsValue), width: Number(gifWidthValue) } : undefined,
+        target === "gif" ? { fps: Number(gifFpsValue), width: Number(gifWidthValue), colors: Number(gifColors) } : undefined,
       ),
     );
     setBusy(false);
@@ -279,11 +298,13 @@ function FilesPanel() {
               )}
 
             {target === "gif" && (
-              <div className="flex items-center gap-3">
-                <span className="text-caption text-label-3">{t("Frame rate")}</span>
+              <div className="flex items-center gap-2.5">
+                <span className="text-caption text-label-3">{t("FPS")}</span>
                 <Segmented id="convert-gif-fps" size="sm" value={gifFpsValue} onChange={setGifFpsValue} options={gifFps} />
                 <span className="text-caption text-label-3">{t("Size")}</span>
                 <Segmented id="convert-gif-size" size="sm" value={gifWidthValue} onChange={setGifWidthValue} options={gifWidths} />
+                <span className="text-caption text-label-3">{t("Colors")}</span>
+                <Segmented id="convert-gif-colors" size="sm" value={gifColors} onChange={setGifColors} options={gifPalettes} />
               </div>
             )}
 
