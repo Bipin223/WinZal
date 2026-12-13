@@ -46,7 +46,10 @@ export async function pasteFiles(): Promise<boolean> {
   return true;
 }
 
-/** Ctrl+V outside text fields → `pasteFiles`. For Shelf. */
+/**
+ * Ctrl+V outside text fields → `pasteFiles`. The popped-in image belongs to the
+ * Converter, so the caller decides where it lands; Shelf only claims text.
+ */
 export function usePasteFiles(onEmpty?: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

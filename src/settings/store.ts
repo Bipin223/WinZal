@@ -17,7 +17,7 @@ export type TypeRole = "caption" | "footnote" | "body" | "title" | "display";
 export type TypeAxis = { size: number; weight: number };
 
 /** Lyric entrance effects; `word` is the retained original. */
-export type UiFont = "inter" | "onest" | "system" | "mono";
+export type UiFont = "dm-sans" | "inter" | "onest" | "system" | "mono";
 
 export type LyricFillColor = "white" | "accent";
 export type LyricAnimation =
@@ -319,7 +319,7 @@ const defaults: Settings = {
     lyricsPillAuto: true,
     lyricsPillHeight: 30,
     lyricsTextWeight: 600,
-  uiFont: "inter",
+  uiFont: "dm-sans",
     lyricsVisualizer: true,
     lyricsVisualizerStyle: "bars",
     lyricsGlowStyle: "aurora",
@@ -435,8 +435,8 @@ settings.set((s) => {
       uiFont: (() => {
         const stored = s.appearance as { uiFont?: string; lyricsFont?: string } | undefined;
         const value = stored?.uiFont ?? stored?.lyricsFont;
-        const valid: UiFont[] = ["inter", "onest", "system", "mono"];
-        return valid.includes(value as UiFont) ? (value as UiFont) : "inter";
+        const valid: UiFont[] = ["dm-sans", "inter", "onest", "system", "mono"];
+        return valid.includes(value as UiFont) ? (value as UiFont) : "dm-sans";
       })(),
       // Old bold/regular choice became two continuous weight sliders.
       clockClosedWeight: (() => {

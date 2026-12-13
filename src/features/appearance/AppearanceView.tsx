@@ -62,7 +62,7 @@ const DEFAULTS: Appearance = {
   lyricsPillAuto: true,
   lyricsPillHeight: 30,
   lyricsTextWeight: 600,
-  uiFont: "inter",
+  uiFont: "dm-sans",
   lyricsVisualizer: true,
   lyricsVisualizerStyle: "bars",
   lyricsGlowStyle: "wave",

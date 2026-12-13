@@ -125,7 +125,7 @@ export function convertFiles(
   target: string,
   quality: number,
   maxSize: number | null,
-  gif?: { fps: number; width: number; colors: number },
+  gif?: { fps: number; width: number; colors: number; targetBytes?: number | null },
 ): Promise<ConvertResult[]> {
   if (isNative)
     return invoke("convert_files", {
@@ -136,6 +136,7 @@ export function convertFiles(
       gifFps: gif?.fps ?? null,
       gifWidth: gif?.width ?? null,
       gifColors: gif?.colors ?? null,
+      targetBytes: gif?.targetBytes ?? null,
     });
   return new Promise((resolve) =>
     setTimeout(

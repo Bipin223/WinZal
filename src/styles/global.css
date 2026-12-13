@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@fontsource-variable/dm-sans/opsz.css";
+@import "@fontsource-variable/dm-sans/opsz-italic.css";
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/onest/index.css";
 @import "./tokens.css";
@@ -23,9 +25,17 @@ body,
   overflow: hidden;
 }
 
-body {
+html,
+body,
+button,
+input,
+select,
+textarea {
   font-family: var(--font-sans);
   font-optical-sizing: auto;
+}
+
+body {
   font-weight: 400;
   /* ss03 = curly quotes, cv05 = l with a tail, both closer to SF Pro. */
   font-feature-settings: "ss03", "cv05";
@@ -38,6 +48,16 @@ body {
 /* Numbers that change (times, timers, values) must not jump. */
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Code, clocks and anything compared character-by-character keeps a mono face
+   even though the UI is DM Sans. */
+code,
+kbd,
+pre,
+samp,
+.font-mono {
+  font-family: var(--font-mono);
 }
 
 /*

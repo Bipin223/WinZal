@@ -378,26 +378,36 @@ export function Select<T extends string>(props: {
   const measure = () => {
     const trigger = ref.current?.getBoundingClientRect();
     if (!trigger) return;
-    const bounds = ref.current
-      ?.closest("[data-notch-hit]")
-      ?.getBoundingClientRect();
-    const minY = (bounds?.top ?? 0) + MENU_EDGE;
-    const maxY =
-      Math.min(bounds?.bottom ?? window.innerHeight, window.innerHeight) -
-      MENU_EDGE;
+
+    // The menu is portalled into the notch host, not the document, so every
+    // coordinate has to be relative to that host. Using viewport values here
+    // pushed the menu sideways by the notch's own offset.
+    const hostEl = ref.current?.closest("[data-notch-hit]") ?? document.body;
+    const host = hostEl.getBoundingClientRect();
+
+    const minY = host.top + MENU_EDGE;
+    const maxY = Math.min(host.bottom, window.innerHeight) - MENU_EDGE;
     const wanted = Math.min(MENU_MAX, props.options.length * MENU_ROW + 8);
     const below = maxY - trigger.bottom - MENU_GAP;
     const above = trigger.top - minY - MENU_GAP;
     const up = below < wanted && above > below;
     const room = up ? above : below;
+
+    // Horizontal: keep the menu inside the host's padding rather than letting
+    // it hang over the desktop, then align it to the trigger where there is room.
+    const minX = host.left + MENU_EDGE;
+    const maxX = Math.min(host.right, window.innerWidth) - MENU_EDGE;
+    const width = Math.min(trigger.width, Math.max(0, maxX - minX));
+    const left = Math.min(Math.max(trigger.left, minX), Math.max(minX, maxX - width));
+
     setPos({
-      left: trigger.left,
-      width: trigger.width,
+      left: left - host.left,
+      width,
       up,
       maxHeight: Math.max(MENU_ROW + 8, Math.min(wanted, room)),
       ...(up
-        ? { bottom: window.innerHeight - trigger.top + MENU_GAP }
-        : { top: trigger.bottom + MENU_GAP }),
+        ? { bottom: window.innerHeight - trigger.top + MENU_GAP - (window.innerHeight - host.bottom) }
+        : { top: trigger.bottom + MENU_GAP - host.top }),
     });
   };
 

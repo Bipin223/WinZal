@@ -877,6 +877,7 @@ function Typography() {
           value={uiFont}
           onChange={(uiFont) => updateSettings((cur) => ({ appearance: { ...cur.appearance, uiFont } }))}
           options={[
+            { value: "dm-sans", label: "DM Sans" },
             { value: "inter", label: "Inter" },
             { value: "onest", label: "Onest" },
             { value: "system", label: "System" },

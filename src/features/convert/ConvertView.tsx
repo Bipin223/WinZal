@@ -80,6 +80,19 @@ const gifPalettes = [
   { value: "192", label: "192" },
 ];
 
+/**
+ * Optional file-size ceiling for GIF. When set, the encoder keeps your fps and
+ * retries with a smaller size and palette until the file fits, instead of you
+ * having to guess the right combination.
+ */
+const gifBudgets = [
+  { value: "0", label: "None" },
+  { value: "1", label: "1 MB" },
+  { value: "2", label: "2 MB" },
+  { value: "5", label: "5 MB" },
+  { value: "10", label: "10 MB" },
+];
+
 type Mode = "files" | "units";
 
 export function ConvertView() {
@@ -125,6 +138,7 @@ function FilesPanel() {
   const [gifFpsValue, setGifFpsValue] = useState("30");
   const [gifWidthValue, setGifWidthValue] = useState("480");
   const [gifColors, setGifColors] = useState("192");
+  const [gifBudget, setGifBudget] = useState("0");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<ConvertResult[] | null>(null);
   const [nothing, setNothing] = useState(false);
@@ -183,7 +197,15 @@ function FilesPanel() {
         target,
         quality,
         kind === "image" && size !== "0" ? Number(size) : null,
-        target === "gif" ? { fps: Number(gifFpsValue), width: Number(gifWidthValue), colors: Number(gifColors) } : undefined,
+        target === "gif"
+          ? {
+              fps: Number(gifFpsValue),
+              width: Number(gifWidthValue),
+              colors: Number(gifColors),
+              // 0 = no ceiling; MB to bytes otherwise.
+              targetBytes: Number(gifBudget) > 0 ? Number(gifBudget) * 1024 * 1024 : null,
+            }
+          : undefined,
       ),
     );
     setBusy(false);
@@ -305,6 +327,8 @@ function FilesPanel() {
                 <Segmented id="convert-gif-size" size="sm" value={gifWidthValue} onChange={setGifWidthValue} options={gifWidths} />
                 <span className="text-caption text-label-3">{t("Colors")}</span>
                 <Segmented id="convert-gif-colors" size="sm" value={gifColors} onChange={setGifColors} options={gifPalettes} />
+                <span className="text-caption text-label-3">{t("Max")}</span>
+                <Segmented id="convert-gif-budget" size="sm" value={gifBudget} onChange={setGifBudget} options={gifBudgets.map((o) => ({ ...o, label: t(o.label) }))} />
               </div>
             )}
 

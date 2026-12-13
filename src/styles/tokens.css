@@ -31,26 +31,43 @@
   /* Links (Apple's dark mode link color). */
   --color-link: #419cff;
 
-  --font-sans: "Inter Variable", "Segoe UI Variable Text", system-ui, sans-serif;
+  /* DM Sans is the UI face. It is self-hosted (OFL), so the notch never waits on
+     a CDN and there is no swap flash inside a 500 px window. A `sans-serif`
+     fallback keeps text visible if the woff2 is still loading. */
+  --font-sans: "DM Sans Variable", "Inter Variable", "Segoe UI Variable Text", system-ui, -apple-system, sans-serif;
+  /* Code and anything that must line up character-by-character. */
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /*
+   * Fluid type scale. The notch is a fixed-width island (~500 px), so the
+   * lower bound of every clamp is what actually renders; the upper bound only
+   * comes into play on a wide preview. Ranges are deliberately narrow so text
+   * never grows into a layout it was measured against.
+   */
+  --text-xs: clamp(10px, 0.62rem + 0.1vw, 11px);
+  --text-sm: clamp(11px, 0.68rem + 0.1vw, 12px);
+  --text-lg: clamp(13px, 0.79rem + 0.15vw, 15px);
+  --text-xl: clamp(15px, 0.9rem + 0.2vw, 17px);
+  --text-3xl: clamp(22px, 1.3rem + 0.4vw, 28px);
 
   /* Type scale: size / line height / tracking. Tracking gets tighter as size grows. */
-  --text-caption: 12px;
+  --text-caption: var(--text-sm);
   --text-caption--line-height: 15px;
   --text-caption--letter-spacing: 0.01em;
   --text-caption--font-weight: 500;
-  --text-footnote: 13px;
+  --text-footnote: var(--text-lg);
   --text-footnote--line-height: 17px;
   --text-footnote--letter-spacing: 0;
   --text-footnote--font-weight: 450;
-  --text-body: 14px;
+  --text-body: var(--text-xl);
   --text-body--line-height: 19px;
   --text-body--letter-spacing: -0.006em;
   --text-body--font-weight: 450;
-  --text-title: 16px;
+  --text-title: clamp(16px, 0.95rem + 0.2vw, 18px);
   --text-title--line-height: 21px;
   --text-title--letter-spacing: -0.012em;
   --text-title--font-weight: 650;
-  --text-display: 24px;
+  --text-display: var(--text-3xl);
   --text-display--line-height: 28px;
   --text-display--letter-spacing: -0.022em;
   --text-display--font-weight: 700;
@@ -136,4 +153,9 @@
   --color-link: #007aff;
 }
 
-
+/* Fluid scale entries Tailwind's @theme already owns by name (md, 2xl).
+   Declared outside @theme so they reach the stylesheet. */
+:root {
+  --text-md: clamp(12px, 0.73rem + 0.1vw, 13.5px);
+  --text-2xl-fluid: clamp(18px, 1.05rem + 0.3vw, 22px);
+}

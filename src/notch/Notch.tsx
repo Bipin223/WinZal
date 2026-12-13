@@ -1041,8 +1041,14 @@ function useTransitionFor(status: NotchStatus, shape: NotchGeometry, smooth = fa
  * Quick drop: drag files over the notch and it opens on the Converter. A
  * cancelled drag closes it again if it only opened for that.
  */
-/** Tabs that take a drop themselves; the notch must not jump away from them. */
-const ACCEPTS_DROP = new Set(["shelf", "convert", "clipboard", "notes", "ask"]);
+/**
+ * Tabs that actually consume a dropped file. Only the Converter reads
+ * `drop.dropped`; the others merely draw a "release to drop" hint, so jumping
+ * the notch to the Converter is right for all of them. Coming from Media was
+ * the bug: Now Playing was listed here but never handled the paths, so a drop
+ * during music changed nothing.
+ */
+const ACCEPTS_DROP = new Set(["convert"]);
 
 /**
  * Put something on the notch: any open tab stays put if it accepts drops,

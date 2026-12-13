@@ -82,6 +82,8 @@ pub fn convert_probe(paths: Vec<String>) -> Probe {
 /// `max_size`: optional longest image edge in px (images only).
 /// `gif_fps` / `gif_width` / `gif_colors`: GIF frame rate, longest edge and
 /// palette size. Absent means the long-standing 15 fps at 480 px, 192 colours.
+/// `target_bytes`: when set, the GIF is re-encoded with progressively smaller
+/// settings until it fits. The fps is kept; size and colours give way.
 #[tauri::command]
 pub async fn convert_files(
     paths: Vec<String>,
@@ -91,6 +93,7 @@ pub async fn convert_files(
     gif_fps: Option<u32>,
     gif_width: Option<u32>,
     gif_colors: Option<u32>,
+    target_bytes: Option<u64>,
 ) -> Vec<Converted> {
     let gif = GifOptions {
         fps: gif_fps.unwrap_or(15).clamp(1, 60),
@@ -108,6 +111,7 @@ pub async fn convert_files(
                     quality.unwrap_or(85).clamp(1, 100),
                     max_size,
                     gif,
+                    target_bytes.filter(|b| *b >= 4096),
                 );
                 match result {
                     Ok(out) => Converted { input, output: Some(out.to_string_lossy().into_owned()), error: None },
@@ -120,7 +124,7 @@ pub async fn convert_files(
     .unwrap_or_default()
 }
 
-fn convert_one(input: &Path, target: &str, quality: u8, max_size: Option<u32>, gif: GifOptions) -> Result<PathBuf, String> {
+fn convert_one(input: &Path, target: &str, quality: u8, max_size: Option<u32>, gif: GifOptions, budget: Option<u64>) -> Result<PathBuf, String> {
     let ext = extension(input);
     if ext == target || (ext == "jpeg" && target == "jpg") || (ext == "htm" && target == "html") || (ext == "markdown" && target == "md") {
         return Err("Ist schon in diesem Format".into());
@@ -128,7 +132,7 @@ fn convert_one(input: &Path, target: &str, quality: u8, max_size: Option<u32>, g
     let output = free_path(input, target);
     match kind_of(&ext) {
         "image" => convert_image(input, &output, target, quality, max_size)?,
-        "audio" | "video" => convert_media(input, &output, target, quality, gif)?,
+        "audio" | "video" => convert_media(input, &output, target, quality, gif, budget)?,
         "document" => crate::documents::convert_document(input, &output, &ext, target)?,
         "table" => crate::documents::convert_table(input, &output, &ext, target)?,
         _ => return Err("Format wird nicht unterst├╝tzt".into()),
@@ -292,9 +296,16 @@ impl Default for GifOptions {
     }
 }
 
-fn convert_media(input: &Path, output: &Path, target: &str, quality: u8, gif: GifOptions) -> Result<(), String> {
+fn convert_media(
+    input: &Path,
+    output: &Path,
+    target: &str,
+    quality: u8,
+    gif: GifOptions,
+    budget: Option<u64>,
+) -> Result<(), String> {
     let ffmpeg = ffmpeg().ok_or("F├╝r Audio/Video wird ffmpeg ben├╢tigt")?;
-    let mut cmd = Command::new(ffmpeg);
+    let mut cmd = Command::new(&ffmpeg);
     cmd.arg("-hide_banner").arg("-loglevel").arg("error").arg("-n").arg("-i").arg(input);
 
     // Map quality 1ΓÇô100 roughly onto sensible encoder values.
@@ -315,13 +326,35 @@ fn convert_media(input: &Path, output: &Path, target: &str, quality: u8, gif: Gi
         // `-1` in scale keeps the aspect ratio; out-of-range values are clamped
         // by the caller.
         "gif" => {
-            let filter = format!(
-                "fps={fps},scale={w}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors={c}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
-                fps = gif.fps,
-                w = gif.width,
-                c = gif.colors
-            );
-            cmd.args(["-vf", &filter, "-loop", "0"])
+            // With a byte budget the encoder is retried on smaller settings until
+            // it fits; without one it runs exactly once at the chosen values.
+            let limit = budget;
+            let attempts = match limit {
+                Some(max) => gif_attempts(gif, max),
+                None => vec![gif],
+            };
+            for (i, attempt) in attempts.iter().enumerate() {
+                let filter = gif_filter(*attempt);
+                let mut run = Command::new(&ffmpeg);
+                run.arg("-hide_banner").arg("-loglevel").arg("error").arg("-n").arg("-i").arg(input);
+                run.args(["-vf", &filter, "-loop", "0"]).arg(output);
+                hide_console(&mut run);
+                let out = run.output().map_err(|e| format!("ffmpeg startet nicht: {e}"))?;
+                if !out.status.success() {
+                    let _ = std::fs::remove_file(output);
+                    let msg = String::from_utf8_lossy(&out.stderr);
+                    return Err(msg.lines().last().unwrap_or("ffmpeg-Fehler").chars().take(120).collect());
+                }
+                let size = std::fs::metadata(output).map(|m| m.len()).unwrap_or(0);
+                let fits = match limit {
+                    Some(max) => size <= max,
+                    None => true,
+                };
+                if fits || i + 1 == attempts.len() {
+                    return Ok(());
+                }
+            }
+            return Ok(());
         }
         _ => return Err("Zielformat f├╝r Audio/Video nicht verf├╝gbar".into()),
     };
@@ -336,6 +369,42 @@ fn convert_media(input: &Path, output: &Path, target: &str, quality: u8, gif: Gi
         let msg = String::from_utf8_lossy(&out.stderr);
         Err(msg.lines().last().unwrap_or("ffmpeg-Fehler").chars().take(120).collect())
     }
+}
+
+/** One ffmpeg filter string for a palette-pipeline GIF at these settings. */
+fn gif_filter(g: GifOptions) -> String {
+    format!(
+        "fps={fps},scale={w}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors={c}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+        fps = g.fps,
+        w = g.width,
+        c = g.colors
+    )
+}
+
+/**
+ * Descending list of settings to try when the file must fit `limit` bytes.
+ * Frame rate is kept, because the user asked for it and dropping it changes how
+ * the clip moves; width shrinks first (it costs detail), then the palette (it
+ * costs colour). The last entry is the smallest combination worth producing.
+ */
+fn gif_attempts(g: GifOptions, _limit: u64) -> Vec<GifOptions> {
+    let mut widths = vec![g.width, g.width * 3 / 4];
+    widths.extend([720, 480, 360, 240, 160].iter().copied().filter(|w| *w < g.width));
+    widths.dedup();
+
+    let colors = [g.colors, 128, 64, 32, 16, 8].into_iter().filter(|c| *c <= g.colors);
+
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for w in widths {
+        for c in colors.clone() {
+            let candidate = GifOptions { fps: g.fps, width: w.clamp(16, 4096), colors: c };
+            if seen.insert((candidate.width, candidate.colors)) {
+                out.push(candidate);
+            }
+        }
+    }
+    out
 }
 
 fn ffmpeg() -> Option<PathBuf> {

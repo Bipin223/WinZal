@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT};
 
 /// Hit zone in CSS px, relative to the WebView client area's top-left corner.
 ///
@@ -114,6 +116,7 @@ const CLICK_GAP: Duration = Duration::from_millis(450);
 
 pub fn spawn(app: AppHandle, window: WebviewWindow) {
     thread::spawn(move || {
+        let Ok(own) = window.hwnd() else { return };
         // `None` forces a defined state on the first pass.
         let mut last_inside: Option<bool> = None;
         let mut last_ignore: Option<bool> = None;
@@ -202,11 +205,16 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             let inside = if drag_active { rect.grown() } else { rect }.contains(x, y);
             let ignore = !inside && !*state.pinned.lock().unwrap();
 
-            // Only call on change: every call goes through the event loop.
-            if last_ignore != Some(ignore) {
+            // Compare against the window's real click-through state, not a cached
+            // copy. The flag could be left behind by a refresh that landed while
+            // the window was being raised, and because this loop only acted on a
+            // change it would then stay stuck — leaving the transparent margin
+            // swallowing clicks across the top of the screen.
+            if window_ignores_cursor(own) != ignore {
                 let _ = window.set_ignore_cursor_events(ignore);
-                last_ignore = Some(ignore);
             }
+            // Still remember what we asked for, for the silent-mode path above.
+            last_ignore = Some(ignore);
             // The notch only reacts to its own zone. A hover over the detached
             // switcher gets a separate event, so it never makes the pill open.
             if last_inside != Some(inside) {
@@ -215,4 +223,12 @@ pub fn spawn(app: AppHandle, window: WebviewWindow) {
             }
         }
     });
+}
+
+/// Reads the window's actual click-through flag. `WS_EX_TRANSPARENT` is what
+/// `set_ignore_cursor_events` toggles; trusting it over a cached boolean keeps
+/// the hit-test loop self-correcting.
+fn window_ignores_cursor(hwnd: HWND) -> bool {
+    let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    ex & WS_EX_TRANSPARENT.0 != 0
 }

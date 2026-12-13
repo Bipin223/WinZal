@@ -85,7 +85,7 @@ export function TimerSatellite({
           <Timer size={15} weight="bold" className="shrink-0" aria-hidden="true" />
           <span
             className="tabular relative text-[11px] leading-none font-bold tracking-[-0.02em]"
-            style={{ fontFamily: '"Inter Variable", Inter, sans-serif' }}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             {label}
           </span>

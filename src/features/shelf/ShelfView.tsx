@@ -4,14 +4,14 @@ import { ArrowsLeftRight, ClipboardText, Copy, File, FileAudio, FileText, FileVi
 import { fade, springs } from "../../design/motion";
 import { createStore } from "../../lib/store";
 import { formatBytes } from "../../lib/format";
-import { beginDragOut, drop, endDragOut, pasteFiles, takeDropped, takeDroppedText, usePasteFiles } from "../../platform/drop";
+import { beginDragOut, drop, endDragOut, pasteFiles, takeDroppedText } from "../../platform/drop";
 import { startDrag } from "../../platform/dragOut";
 import { HeaderActions, HeaderButton } from "../../notch/header";
 import { MAX_SIZE, requestSize } from "../../notch/size";
 import { findTab } from "../../notch/tabs";
 import { navigate } from "../../notch/nav";
 import { convertRequest } from "../convert/request";
-import { copyFiles, filePreview, filePreviewLarge, fileText, openFile, probeFiles, revealFile, type DroppedFile, type FileKind } from "../../platform/services";
+import { copyFiles, filePreview, filePreviewLarge, fileText, openFile, revealFile, type DroppedFile, type FileKind } from "../../platform/services";
 import { askAI } from "../ask/handoff";
 import { AskAIPill, CardActionCapsule, CardCapsuleButton, CardExpandButton, CopyCheck } from "../../ui/CardActions";
 import { ImagePreviewPane, type LoadedImagePreview } from "../../ui/ImagePreview";
@@ -42,23 +42,13 @@ const kindIcon: Record<FileKind, Icon> = { image: ImageSquare, audio: FileAudio,
 
 export function ShelfView() {
   const items = shelf.use();
-  const { dragging, dropped } = drop.use();
+  const { dragging } = drop.use();
   const [copied, setCopied] = useState<string | null>(null);
-  const [nothing, setNothing] = useState(false);
   const [preview, setPreview] = useState<(LoadedImagePreview & { path: string }) | null>(null);
-  usePasteFiles(() => flash(setNothing));
+  // Pasted images go to the Converter; the Shelf keeps text drops only.
 
-  useEffect(() => {
-    const paths = takeDropped();
-    if (!paths?.length) return;
-    void probeFiles(paths).then(({ files }) => {
-      const now = Date.now();
-      shelf.set((list) => {
-        const fresh = files.filter((f) => !list.some((x) => x.path === f.path)).map((f) => ({ ...f, addedAt: now }));
-        return [...fresh, ...list].slice(0, MAX_ITEMS);
-      });
-    });
-  }, [dropped]);
+  // Files dropped on the notch belong to the Converter now; the Shelf no longer
+  // claims them, so the two never race for the same drop.
 
   // Text dragged in from another app becomes a text snippet. It is kept in
   // memory only (no file is written) and can be copied back with one click.
@@ -123,7 +113,7 @@ export function ShelfView() {
         >
           <Tray size={22} weight="bold" className={dragging ? "text-label" : "text-label-3"} />
           <span className="text-body text-label-2">{dragging ? t("Release to drop") : t("Drag files here")}</span>
-          <PasteHint nothing={nothing} />
+          <PasteHint nothing={false} />
         </motion.div>
       </div>
     );
@@ -335,7 +325,3 @@ export function PasteHint({ nothing }: { nothing: boolean }) {
   );
 }
 
-function flash(set: (v: boolean) => void) {
-  set(true);
-  setTimeout(() => set(false), 1600);
-}
