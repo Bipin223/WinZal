@@ -80,13 +80,32 @@ pub fn convert_probe(paths: Vec<String>) -> Probe {
 
 /// `quality`: 1ΓÇô100 (only matters for JPEG and lossy audio/video).
 /// `max_size`: optional longest image edge in px (images only).
+/// `gif_fps` / `gif_width`: GIF frame rate and longest edge; 480/360/720 are the
+/// usual picks. Absent means the long-standing 15 fps at 480 px.
 #[tauri::command]
-pub async fn convert_files(paths: Vec<String>, target: String, quality: Option<u8>, max_size: Option<u32>) -> Vec<Converted> {
+pub async fn convert_files(
+    paths: Vec<String>,
+    target: String,
+    quality: Option<u8>,
+    max_size: Option<u32>,
+    gif_fps: Option<u32>,
+    gif_width: Option<u32>,
+) -> Vec<Converted> {
+    let gif = GifOptions {
+        fps: gif_fps.unwrap_or(15).clamp(1, 60),
+        width: gif_width.unwrap_or(480).clamp(16, 4096),
+    };
     tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
             .map(|input| {
-                let result = convert_one(Path::new(&input), &target, quality.unwrap_or(85).clamp(1, 100), max_size);
+                let result = convert_one(
+                    Path::new(&input),
+                    &target,
+                    quality.unwrap_or(85).clamp(1, 100),
+                    max_size,
+                    gif,
+                );
                 match result {
                     Ok(out) => Converted { input, output: Some(out.to_string_lossy().into_owned()), error: None },
                     Err(e) => Converted { input, output: None, error: Some(e) },
@@ -98,7 +117,7 @@ pub async fn convert_files(paths: Vec<String>, target: String, quality: Option<u
     .unwrap_or_default()
 }
 
-fn convert_one(input: &Path, target: &str, quality: u8, max_size: Option<u32>) -> Result<PathBuf, String> {
+fn convert_one(input: &Path, target: &str, quality: u8, max_size: Option<u32>, gif: GifOptions) -> Result<PathBuf, String> {
     let ext = extension(input);
     if ext == target || (ext == "jpeg" && target == "jpg") || (ext == "htm" && target == "html") || (ext == "markdown" && target == "md") {
         return Err("Ist schon in diesem Format".into());
@@ -106,7 +125,7 @@ fn convert_one(input: &Path, target: &str, quality: u8, max_size: Option<u32>) -
     let output = free_path(input, target);
     match kind_of(&ext) {
         "image" => convert_image(input, &output, target, quality, max_size)?,
-        "audio" | "video" => convert_media(input, &output, target, quality)?,
+        "audio" | "video" => convert_media(input, &output, target, quality, gif)?,
         "document" => crate::documents::convert_document(input, &output, &ext, target)?,
         "table" => crate::documents::convert_table(input, &output, &ext, target)?,
         _ => return Err("Format wird nicht unterst├╝tzt".into()),
@@ -252,7 +271,20 @@ fn flatten_white(img: &DynamicImage) -> image::RgbImage {
     })
 }
 
-fn convert_media(input: &Path, output: &Path, target: &str, quality: u8) -> Result<(), String> {
+/** GIF frame rate and longest edge. Defaults match the old hard-coded 15 fps / 480 px. */
+#[derive(Clone, Copy)]
+struct GifOptions {
+    fps: u32,
+    width: u32,
+}
+
+impl Default for GifOptions {
+    fn default() -> Self {
+        Self { fps: 15, width: 480 }
+    }
+}
+
+fn convert_media(input: &Path, output: &Path, target: &str, quality: u8, gif: GifOptions) -> Result<(), String> {
     let ffmpeg = ffmpeg().ok_or("F├╝r Audio/Video wird ffmpeg ben├╢tigt")?;
     let mut cmd = Command::new(ffmpeg);
     cmd.arg("-hide_banner").arg("-loglevel").arg("error").arg("-n").arg("-i").arg(input);
@@ -267,7 +299,12 @@ fn convert_media(input: &Path, output: &Path, target: &str, quality: u8) -> Resu
         "flac" => cmd.args(["-vn", "-c:a", "flac"]),
         "mp4" => cmd.args(["-c:v", "libx264", "-crf", &crf, "-preset", "medium", "-c:a", "aac", "-movflags", "+faststart"]),
         "webm" => cmd.args(["-c:v", "libvpx-vp9", "-crf", &crf, "-b:v", "0", "-c:a", "libopus"]),
-        "gif" => cmd.args(["-vf", "fps=15,scale=480:-1:flags=lanczos", "-loop", "0"]),
+        // Even width keeps the lanczos scale on whole pixels; -1 keeps the
+        // aspect ratio. Out-of-range values are clamped by the caller.
+        "gif" => {
+            let filter = format!("fps={},scale={}:-1:flags=lanczos", gif.fps, gif.width);
+            cmd.args(["-vf", &filter, "-loop", "0"])
+        }
         _ => return Err("Zielformat f├╝r Audio/Video nicht verf├╝gbar".into()),
     };
     cmd.arg(output);

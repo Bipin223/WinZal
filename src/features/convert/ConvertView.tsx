@@ -48,6 +48,20 @@ const sizes = [
   { value: "512", label: "512" },
 ];
 
+/** GIF frame rate. 15 matches the old fixed value; 12 and 24 are the other useful picks. */
+const gifFps = [
+  { value: "12", label: "12" },
+  { value: "15", label: "15" },
+  { value: "24", label: "24" },
+];
+
+/** GIF longest edge in px. Smaller is a much smaller file. */
+const gifWidths = [
+  { value: "360", label: "360p" },
+  { value: "480", label: "480p" },
+  { value: "720", label: "720p" },
+];
+
 type Mode = "files" | "units";
 
 export function ConvertView() {
@@ -90,6 +104,8 @@ function FilesPanel() {
   const [target, setTarget] = useState<string | null>(null);
   const [quality, setQuality] = useState(85);
   const [size, setSize] = useState("0");
+  const [gifFpsValue, setGifFpsValue] = useState("15");
+  const [gifWidthValue, setGifWidthValue] = useState("480");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<ConvertResult[] | null>(null);
   const [nothing, setNothing] = useState(false);
@@ -142,7 +158,15 @@ function FilesPanel() {
   const run = async () => {
     if (!target || pending.length === 0) return;
     setBusy(true);
-    setResults(await convertFiles(pending.map((f) => f.path), target, quality, kind === "image" && size !== "0" ? Number(size) : null));
+    setResults(
+      await convertFiles(
+        pending.map((f) => f.path),
+        target,
+        quality,
+        kind === "image" && size !== "0" ? Number(size) : null,
+        target === "gif" ? { fps: Number(gifFpsValue), width: Number(gifWidthValue) } : undefined,
+      ),
+    );
     setBusy(false);
   };
 
@@ -253,6 +277,15 @@ function FilesPanel() {
                   {t("PNG is lossless — photos can be many times larger. JPG is much smaller.")}
                 </div>
               )}
+
+            {target === "gif" && (
+              <div className="flex items-center gap-3">
+                <span className="text-caption text-label-3">{t("Frame rate")}</span>
+                <Segmented id="convert-gif-fps" size="sm" value={gifFpsValue} onChange={setGifFpsValue} options={gifFps} />
+                <span className="text-caption text-label-3">{t("Size")}</span>
+                <Segmented id="convert-gif-size" size="sm" value={gifWidthValue} onChange={setGifWidthValue} options={gifWidths} />
+              </div>
+            )}
 
             <div className="flex items-center gap-3">
               {kind === "image" && (

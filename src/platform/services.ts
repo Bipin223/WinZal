@@ -120,8 +120,14 @@ export function probeFiles(paths: string[]): Promise<{ files: DroppedFile[]; ffm
   return Promise.resolve({ files, ffmpeg: false });
 }
 
-export function convertFiles(paths: string[], target: string, quality: number, maxSize: number | null): Promise<ConvertResult[]> {
-  if (isNative) return invoke("convert_files", { paths, target, quality, maxSize });
+export function convertFiles(
+  paths: string[],
+  target: string,
+  quality: number,
+  maxSize: number | null,
+  gif?: { fps: number; width: number },
+): Promise<ConvertResult[]> {
+  if (isNative) return invoke("convert_files", { paths, target, quality, maxSize, gifFps: gif?.fps ?? null, gifWidth: gif?.width ?? null });
   return new Promise((resolve) =>
     setTimeout(
       () =>
