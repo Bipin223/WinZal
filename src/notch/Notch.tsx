@@ -1038,30 +1038,21 @@ function useTransitionFor(status: NotchStatus, shape: NotchGeometry, smooth = fa
 }
 
 /**
- * Quick drop: drag files over the notch and it opens on Shelf or Converter
- * (whichever was used last). A cancelled drag closes it again if it only opened for that.
+ * Quick drop: drag files over the notch and it opens on the Converter. A
+ * cancelled drag closes it again if it only opened for that.
  */
 /** Tabs that take a drop themselves; the notch must not jump away from them. */
 const ACCEPTS_DROP = new Set(["shelf", "convert", "clipboard", "notes", "ask"]);
 
 /**
  * Put something on the notch: any open tab stays put if it accepts drops,
- * otherwise the notch opens on the last file tool.
+ * otherwise the notch opens on the Converter.
  */
-function useQuickDrop(status: NotchStatus, open: () => void, dismiss: () => void) {  const openedByDrag = useRef(false);
-  const fileTool = useRef<"shelf" | "convert">("convert");
+function useQuickDrop(status: NotchStatus, open: () => void, dismiss: () => void) {
+  const openedByDrag = useRef(false);
   const holding = useRef(false);
   const statusRef = useRef(status);
   statusRef.current = status;
-
-  useEffect(
-    () =>
-      nav.subscribe(() => {
-        const id = nav.get().tabId;
-        if (id === "shelf" || id === "convert") fileTool.current = id;
-      }),
-    [],
-  );
 
   useEffect(
     () =>
@@ -1075,11 +1066,10 @@ function useQuickDrop(status: NotchStatus, open: () => void, dismiss: () => void
             open();
           }
           const current = nav.get().tabId;
-          // Only jump when the notch was sitting on something unrelated. If the
-          // user is already on a tool that takes drops (Clipboard, Shelf,
-          // Converter, Note, Ask) the drop lands there instead of being hijacked.
+          // Files always land in the Converter. Text and other drops keep their
+          // own tools: a tab that takes drops is never jumped away from.
           if (!ACCEPTS_DROP.has(current)) {
-            navigate(fileTool.current);
+            navigate("convert");
           }
         } else if (!dragging && holding.current) {
           // Drag over: dropped → stay open, cancelled → close again.
