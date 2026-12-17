@@ -1,7 +1,7 @@
 {
   "name": "winzal",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.0.1",
   "author": "Bipin Rizal",
   "description": "A Windows dynamic island.",
   "license": "GPL-3.0-only",

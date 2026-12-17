@@ -1,5 +1,5 @@
 {
-  "discontinued": false,
-  "minVersion": "2.2.10",
-  "message": ""
+  "discontinued": true,
+  "minVersion": "3.0.1",
+  "message": "WinZal has been discontinued and is no longer available."
 }
