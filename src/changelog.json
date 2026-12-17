@@ -1,5 +1,26 @@
 [
   {
+    "version": "3.0.0",
+    "date": "2026-12-17",
+    "items": [
+      {
+        "en": "Power tile now follows the Windows power mode you select even while Energy Saver is on, and shows an amber leaf with an explanation when Energy Saver overrides it"
+      },
+      {
+        "en": "Fixed liquid glass blur in the built app and paused the notch's backdrop blur while it resizes, keeping the open/close motion smooth"
+      },
+      {
+        "en": "Converter: GIF frame rate, palette and size controls, plus a Max auto-fit that keeps animated GIFs under 1 MB with accurate colours"
+      },
+      {
+        "en": "Dropped files and pasted images always open the Converter; DM Sans is the default UI font"
+      },
+      {
+        "en": "One-tap power actions and vault trash, faster Snipping Tool, and a click-through fix so desktop clicks never get stuck"
+      }
+    ]
+  },
+  {
     "version": "2.2.8",
     "date": "2026-12-06",
     "items": [
