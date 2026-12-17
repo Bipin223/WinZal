@@ -1,4 +1,4 @@
-﻿//! Ambient laptop controls: Wi-Fi status, Bluetooth radio, power mode,
+//! Ambient laptop controls: Wi-Fi status, Bluetooth radio, power mode,
 //! Windows Night Light ("Glim"), quick power actions and a tiny URI opener.
 
 use std::os::windows::process::CommandExt;
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::Manager;
-use windows::core::{GUID, PCWSTR};
+use windows::core::{w, GUID, PCWSTR};
 use windows::Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice};
 use windows::Devices::Enumeration::DeviceInformation;
 use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
@@ -17,7 +17,9 @@ use windows::Win32::Devices::Bluetooth::{
     BLUETOOTH_ADDRESS, BLUETOOTH_ADDRESS_0, BLUETOOTH_DEVICE_INFO, BLUETOOTH_FIND_RADIO_PARAMS,
     BLUETOOTH_SERVICE_ENABLE, BLUETOOTH_SERVICE_DISABLE,
 };
-use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, LPARAM, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, GetLastError, ERROR_NOT_ALL_ASSIGNED, ERROR_SUCCESS, HANDLE, LPARAM, LUID, WPARAM,
+};
 use windows::Win32::NetworkManagement::WiFi::{
     dot11_BSS_type_any, wlan_connection_mode_profile, WlanCloseHandle, WlanConnect, WlanEnumInterfaces, WlanFreeMemory,
     WlanOpenHandle, WlanScan, WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO_LIST,
@@ -25,7 +27,15 @@ use windows::Win32::NetworkManagement::WiFi::{
 use windows::Win32::System::Power::{
     GetSystemPowerStatus, PowerSetActiveScheme, SetSuspendState, SYSTEM_POWER_STATUS,
 };
-use windows::Win32::System::Shutdown::LockWorkStation;
+use windows::Win32::Security::{
+    AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES,
+    TOKEN_PRIVILEGES, TOKEN_QUERY, LUID_AND_ATTRIBUTES,
+};
+use windows::Win32::System::Shutdown::{
+    ExitWindowsEx, LockWorkStation, EWX_FORCEIFHUNG, EWX_POWEROFF, EWX_REBOOT,
+    SHTDN_REASON_FLAG_PLANNED, SHTDN_REASON_MAJOR_APPLICATION, SHTDN_REASON_MINOR_MAINTENANCE,
+};
+use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows::Win32::UI::WindowsAndMessaging::{
     SendMessageW, HWND_BROADCAST, SC_MONITORPOWER, WM_SYSCOMMAND,
@@ -35,7 +45,7 @@ use winreg::{RegKey, RegValue};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-// â”€â”€ Network â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Network ──────────────────────────────────────────────────────────────────
 
 #[derive(Serialize)]
 pub struct Network {
@@ -337,7 +347,7 @@ pub async fn wifi_connect(ssid: String) -> Result<Network, String> {
     .map_err(|e| e.to_string())?
 }
 
-// â”€â”€ Bluetooth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Bluetooth ────────────────────────────────────────────────────────────────
 
 #[derive(Serialize)]
 pub struct Bluetooth {
@@ -532,7 +542,7 @@ fn connect_bluetooth(address: u64) -> Result<bool, String> {
     result
 }
 
-// â”€â”€ Energy: the Windows power mode overlay (Energy Saver Standard) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Energy: the Windows power mode overlay (Energy Saver Standard) ───────────
 
 const EFFICIENCY: GUID = GUID::from_u128(0x961cc777_2547_4f9d_8174_7d86181b8a7a);
 const BALANCED: GUID = GUID::from_u128(0);
@@ -543,6 +553,14 @@ const BALANCED_PLAN: GUID = GUID::from_u128(0x381b4222_f694_41f0_9685_ff5bb260df
 extern "system" {
     fn PowerGetEffectiveOverlayScheme(effective: *mut GUID) -> u32;
     fn PowerSetActiveOverlayScheme(overlay: *const GUID) -> u32;
+    fn PowerGetActualOverlayScheme(actual: *mut GUID) -> u32;
+    // The modern power-mode API used by Windows Settings (Windows 11 22H2+).
+    // Unlike the overlay calls above it reads/writes the *user configured* mode
+    // for the current power source, which is what the Power tile controls.
+    fn PowerGetUserConfiguredACPowerMode(mode: *mut GUID) -> u32;
+    fn PowerGetUserConfiguredDCPowerMode(mode: *mut GUID) -> u32;
+    fn PowerSetUserConfiguredACPowerMode(mode: *const GUID) -> u32;
+    fn PowerSetUserConfiguredDCPowerMode(mode: *const GUID) -> u32;
 }
 
 #[derive(Serialize)]
@@ -557,6 +575,10 @@ pub struct Energy {
     battery_saver: bool,
     /// The fourth, purple Custom mode (a WinZal power plan) is available.
     custom: bool,
+    /// Windows Energy Saver (or Battery Saver) is forcing Best power efficiency
+    /// even though another mode is selected. The tile still shows the selected
+    /// mode, this flag lets the UI explain why performance does not change.
+    overridden: bool,
 }
 
 fn effective_overlay() -> Result<GUID, String> {
@@ -574,6 +596,51 @@ fn set_overlay(overlay: &GUID) -> Result<(), String> {
         return Err(format!("Could not change the power mode ({ret})"));
     }
     Ok(())
+}
+
+/// The mode the user selected with the Windows power-mode control, for the
+/// power source that is active right now.
+///
+/// This is deliberately *not* `PowerGetEffectiveOverlayScheme`: Windows Energy
+/// Saver overrides the effective mode with Best power efficiency, so reading
+/// the effective overlay made the tile look stuck on Saver while the user's
+/// choice (and every click) changed the actual/user-configured mode underneath.
+fn selected_overlay() -> Result<GUID, String> {
+    let mut guid = GUID::from_u128(0);
+    let ret = unsafe {
+        if ac_connected() {
+            PowerGetUserConfiguredACPowerMode(&mut guid)
+        } else {
+            PowerGetUserConfiguredDCPowerMode(&mut guid)
+        }
+    };
+    if ret == 0 {
+        return Ok(guid);
+    }
+    // Older Windows builds without the user-configured API: the actual overlay
+    // is the closest equivalent.
+    let ret = unsafe { PowerGetActualOverlayScheme(&mut guid) };
+    if ret != 0 {
+        return Err(format!("Could not read the power mode ({ret})"));
+    }
+    Ok(guid)
+}
+
+/// Sets the user-configured power mode for the active power source, the same
+/// call Windows Settings makes. Falls back to the legacy overlay API if the
+/// user-configured one is unavailable.
+fn set_selected_overlay(overlay: &GUID) -> Result<(), String> {
+    let ret = unsafe {
+        if ac_connected() {
+            PowerSetUserConfiguredACPowerMode(overlay)
+        } else {
+            PowerSetUserConfiguredDCPowerMode(overlay)
+        }
+    };
+    if ret == 0 {
+        return Ok(());
+    }
+    set_overlay(overlay)
 }
 
 fn overlay_name(guid: &GUID) -> &'static str {
@@ -638,7 +705,8 @@ fn activate_plan(plan: &GUID) -> Result<(), String> {
 }
 
 fn energy_status() -> Result<Energy, String> {
-    let guid = effective_overlay()?;
+    let selected = selected_overlay()?;
+    let effective = effective_overlay().unwrap_or(selected);
     let plugged = ac_connected();
     let mode = crate::fps::lenovo_mode();
     let cooling = crate::fps::lenovo_fan_cooling();
@@ -648,15 +716,26 @@ fn energy_status() -> Result<Energy, String> {
     let mut scheme = if custom {
         "custom"
     } else {
-        // The Windows overlay is what the user actually selected. Lenovo's
-        // thermal mode can lag behind after a restart (helper not started yet);
-        // using it here made Balanced show as Max until the helper came back.
-        overlay_name(&guid)
+        // The user-configured mode is what the tile controls. Lenovo's thermal
+        // mode can lag behind after a restart (helper not started yet); using
+        // it here made Balanced show as Max until the helper came back.
+        overlay_name(&selected)
     };
     if !plugged && scheme == "custom" {
         scheme = "balanced";
     }
-    Ok(Energy { saver: scheme == "saver", scheme, plugged, battery_saver: battery_saver(), custom: true })
+    // Windows Energy Saver (the modern Battery Saver) overrides the selected
+    // mode with Best power efficiency. The chosen mode is still reported so
+    // clicks move the tile; `overridden` says Windows is running Saver anyway.
+    let overridden = overlay_name(&effective) == "saver" && scheme != "saver";
+    Ok(Energy {
+        saver: scheme == "saver",
+        scheme,
+        plugged,
+        battery_saver: battery_saver(),
+        custom: true,
+        overridden,
+    })
 }
 
 /// Keep the promise of only two modes on battery: if Lenovo's custom thermal
@@ -680,7 +759,7 @@ pub fn spawn_energy_watch() {
                     || crate::fps::lenovo_mode() == Some(255)
                     || (crate::fps::lenovo_mode() == Some(3) && crate::fps::lenovo_fan_cooling() == Some(1));
                 if custom {
-                    let _ = set_overlay(&BALANCED);
+                    let _ = set_selected_overlay(&BALANCED);
                     if crate::fps::helper_ready() {
                         let _ = crate::fps::lenovo_set_mode(2);
                     }
@@ -752,11 +831,11 @@ pub fn restore_power(app: tauri::AppHandle) {
             if !crate::fps::helper_ready() {
                 // No helper: leave the machine on Balanced instead of a stale mode.
                 let _ = activate_plan(&BALANCED_PLAN);
-                let _ = set_overlay(&BALANCED);
+                let _ = set_selected_overlay(&BALANCED);
                 return;
             }
             let _ = activate_plan(&BALANCED_PLAN);
-            let _ = set_overlay(&BALANCED);
+            let _ = set_selected_overlay(&BALANCED);
             let _ = crate::fps::lenovo_set_mode(255);
             return;
         }
@@ -779,7 +858,7 @@ pub fn restore_power(app: tauri::AppHandle) {
             return;
         }
         let _ = activate_plan(&BALANCED_PLAN);
-        let _ = set_overlay(&BALANCED);
+        let _ = set_selected_overlay(&BALANCED);
     });
 }
 
@@ -801,7 +880,7 @@ fn apply_energy(mode: &str) -> Result<Energy, String> {
         // Balanced plan; the old custom power plan was reset by Windows.
         // A locked/unavailable OEM plan must not block the overlay/thermal mode.
         let _ = activate_plan(&BALANCED_PLAN);
-        set_overlay(&BALANCED)?;
+        set_selected_overlay(&BALANCED)?;
         crate::fps::lenovo_set_mode(255).map_err(|_| "lenovo".to_string())?;
         return energy_status();
     }
@@ -813,10 +892,14 @@ fn apply_energy(mode: &str) -> Result<Energy, String> {
         other => return Err(format!("Unknown power mode: {other}")),
     };
     // Some Lenovo/OEM states lock the active plan while a game is running.
-    // The overlay switch alone still changes the Windows power mode, so do not
-    // abort the whole operation just because the plan activation was refused.
+    // The power-mode switch alone still changes the Windows power mode, so do
+    // not abort the whole operation just because the plan activation was refused.
     let _ = activate_plan(&BALANCED_PLAN);
-    set_overlay(&overlay)?;
+    // Use the same user-configured API Windows Settings uses. The legacy
+    // PowerSetActiveOverlayScheme call updated the "actual" overlay but left
+    // the user-configured mode (and, under Energy Saver, the visible state)
+    // behind, which is why the tile looked dead.
+    set_selected_overlay(&overlay)?;
 
     let thermal = match mode {
         "saver" => 1,
@@ -831,7 +914,7 @@ fn apply_energy(mode: &str) -> Result<Energy, String> {
     energy_status()
 }
 
-// â”€â”€ Glim: the actual Windows Night Light â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Glim: the actual Windows Night Light ─────────────────────────────────────
 
 const NIGHT_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate";
 
@@ -908,7 +991,7 @@ pub fn glim_set(on: bool) -> Result<Glim, String> {
     Ok(glim_status())
 }
 
-// â”€â”€ Power actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Power actions ────────────────────────────────────────────────────────────
 
 #[tauri::command]
 pub fn power_action(action: String) -> Result<(), String> {
@@ -932,23 +1015,69 @@ pub fn power_action(action: String) -> Result<(), String> {
             }
             Ok(())
         }
-        "restart" => Command::new("shutdown")
-            .args(["/r", "/t", "0"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
-        "shutdown" => Command::new("shutdown")
-            .args(["/s", "/t", "0"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
+        // Direct Win32 instead of spawning shutdown.exe: the child-process path
+        // depends on resolving the executable and gave no usable error when it
+        // failed, which is why Restart and Shut down silently did nothing while
+        // Lock (a direct call) kept working.
+        "restart" => power_off(true),
+        "shutdown" => power_off(false),
         _ => Err("Unknown power action".into()),
     }
 }
 
-// â”€â”€ URI opener (whitelisted) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+/// Reboot or power off the machine, then report exactly what Windows said.
+///
+/// `ExitWindowsEx` needs SE_SHUTDOWN_NAME enabled on our token first; without
+/// it the call returns ERROR_PRIVILEGE_NOT_HELD and nothing happens, which is
+/// indistinguishable from "the button does nothing".
+fn power_off(reboot: bool) -> Result<(), String> {
+    unsafe {
+        enable_shutdown_privilege()?;
+        let flags = if reboot { EWX_REBOOT | EWX_FORCEIFHUNG } else { EWX_POWEROFF | EWX_FORCEIFHUNG };
+        let reason =
+            SHTDN_REASON_MAJOR_APPLICATION | SHTDN_REASON_MINOR_MAINTENANCE | SHTDN_REASON_FLAG_PLANNED;
+        if ExitWindowsEx(flags, reason).is_ok() {
+            return Ok(());
+        }
+        let code = GetLastError().0;
+        Err(match code {
+            1314 => "Windows blocked this action (privilege not held).".into(),
+            1115 => "A system shutdown is already in progress.".into(),
+            740 => "Windows requires elevation for this action.".into(),
+            other => format!("Windows refused the request (error {other})."),
+        })
+    }
+}
+
+/// Enables SE_SHUTDOWN_NAME on the current process token. Idempotent.
+unsafe fn enable_shutdown_privilege() -> Result<(), String> {
+    let mut token = HANDLE::default();
+    OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token)
+        .map_err(|e| format!("Could not open process token: {}", e.message()))?;
+
+    let mut luid = LUID::default();
+    LookupPrivilegeValueW(None, w!("SeShutdownPrivilege"), &mut luid)
+        .map_err(|e| format!("Could not look up shutdown privilege: {}", e.message()))?;
+
+    let mut state = TOKEN_PRIVILEGES {
+        PrivilegeCount: 1,
+        Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }],
+    };
+    // AdjustTokenPrivileges reports success even when the privilege was not
+    // actually granted: the real outcome is GetLastError() == ERROR_NOT_ASSIGNED
+    // (1300). Ignoring that is why the button used to fail with no message.
+    AdjustTokenPrivileges(token, false, Some(&mut state), 0, None, None)
+        .map_err(|e| format!("Could not enable shutdown privilege: {}", e.message()))?;
+    let err = GetLastError().0;
+    let _ = CloseHandle(token);
+    if err == 1300 || err == ERROR_NOT_ALL_ASSIGNED.0 {
+        return Err("Windows did not grant the shutdown privilege.".into());
+    }
+    Ok(())
+}
+
+// ── URI opener (whitelisted) ─────────────────────────────────────────────────
 
 const ALLOWED_URIS: &[&str] = &[
     "ms-availablenetworks:",

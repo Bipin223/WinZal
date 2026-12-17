@@ -604,7 +604,6 @@ samp,
     inset 0 -1px 0 rgb(255 255 255 / 0.05),
     0 12px 30px -14px rgb(0 0 0 / 0.55);
   backdrop-filter: blur(18px) saturate(1.15);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
 }
 
 [data-surface="light"] .liquid-glass {
@@ -632,9 +631,14 @@ samp,
 
 .liquid-surface {
   backdrop-filter: blur(18px) saturate(1.15);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
   /* Dynamic mode nudges the body opacity every few seconds; ease that. */
   transition: background-color 600ms ease;
+}
+/* While the shape springs open/closed, skip the 18px backdrop pass: it would be
+   recomputed for the animating, clipped layer every frame. The tint, rim and
+   sheen keep the glass identical; the blur returns when the shape settles. */
+.liquid-surface[data-moving="true"] {
+  backdrop-filter: none;
 }
 
 /* Charging capsule: the crest slides sideways while the level rises. */

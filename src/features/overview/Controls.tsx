@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Leaf,
   MoonStars,
   SpeakerHigh,
   SpeakerLow,
@@ -38,7 +39,7 @@ type TileIcon = React.ComponentType<{ size?: number; weight?: IconWeight; classN
 
 function ToggleTile(props: {
   label: string;
-  state: string;
+  state: React.ReactNode;
   active: boolean;
   onIcon?: TileIcon;
   offIcon?: TileIcon;
@@ -337,6 +338,9 @@ function PowerTile() {
   const mode: PowerMode = energy?.scheme ?? "balanced";
   const plugged = energy?.plugged ?? true;
   const batterySaver = energy?.batterySaver ?? false;
+  // Windows Energy Saver forces efficiency even though the tile selects another
+  // mode. Keep showing the selected mode (clicks work) and flag the override.
+  const overridden = energy?.overridden ?? false;
   const highAvailable = plugged && !batterySaver;
   const look = (m: PowerMode) => {
     switch (m) {
@@ -363,7 +367,7 @@ function PowerTile() {
     busyRef.current = true;
     settle.current = Date.now() + 20_000;
     setBusy(true);
-    setEnergy((e) => (e ? { ...e, saver: target === "saver", scheme: target } : e));
+    setEnergy((e) => (e ? { ...e, saver: target === "saver", scheme: target, overridden: e.overridden && target !== "saver" } : e));
     let finished = false;
     // The Lenovo helper can hang (stale helper / hidden UAC). Never leave the
     // tile on "…" forever: clear it and let the user retry.
@@ -407,7 +411,18 @@ function PowerTile() {
     >
       <ToggleTile
         label="Power"
-        state={busy ? "." : current.label}
+        state={
+          busy ? (
+            "."
+          ) : overridden ? (
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="truncate">{current.label}</span>
+              <Leaf size={10} weight="fill" className="shrink-0 text-[#ffd60a]" aria-hidden />
+            </span>
+          ) : (
+            current.label
+          )
+        }
         active={false}
         statusDot={current.dot}
         renderGlyph={() => (
@@ -434,7 +449,11 @@ function PowerTile() {
           e.preventDefault();
           void systemControls.openUri("ms-settings:powersleep");
         }}
-        title={t("Power mode")}
+        title={
+          overridden
+            ? t("Power mode · Energy Saver is on in Windows and limiting performance")
+            : t("Power mode")
+        }
       />
       <AnimatePresence>
         {menuOpen && (
@@ -442,6 +461,7 @@ function PowerTile() {
             options={options}
             mode={mode}
             busy={busy}
+            overridden={overridden}
             onPick={(target) => select(target)}
             onClose={() => setMenuOpen(false)}
           />
@@ -751,22 +771,50 @@ const POWER_ACTIONS: { id: PowerAction; label: string; icon: TileIcon }[] = [
 
 /** Minimal, icon-only power actions. Every one fires on the first press. */
 export function PowerActions() {
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const run = (id: PowerAction) => {
+    setFailed(null);
+    // Never swallow the rejection: a power action that fails has to be visible,
+    // otherwise the button just looks dead.
+    systemControls.power(id).catch((error: unknown) => {
+      console.error(`power action "${id}" failed`, error);
+      setFailed(String(error));
+      window.setTimeout(() => setFailed(null), 4000);
+    });
+  };
+
   return (
-    <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/12 bg-fill-1 px-1 py-0.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]">
-      {POWER_ACTIONS.map(({ id, label, icon: Icon }) => (
-        // Plain buttons: this row is a set of system actions, so a press must
-        // not move anything - no whileTap scale, no spring.
-        <button
-          key={id}
-          type="button"
-          onClick={() => void systemControls.power(id)}
-          className="relative flex size-[22px] items-center justify-center rounded-full text-label-2 transition-colors duration-150 hover:bg-fill-2 active:bg-fill-3 active:duration-0"
-          title={t(label)}
-          aria-label={t(label)}
-        >
-          <Icon size={13.5} />
-        </button>
-      ))}
+    <div className="flex shrink-0 flex-col items-end gap-1">
+      <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/12 bg-fill-1 px-1 py-0.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.2)]">
+        {POWER_ACTIONS.map(({ id, label, icon: Icon }) => (
+          // Plain buttons: this row is a set of system actions, so a press must
+          // not move anything - no whileTap scale, no spring.
+          <button
+            key={id}
+            type="button"
+            onClick={() => run(id)}
+            className="relative flex size-[22px] items-center justify-center rounded-full text-label-2 transition-colors duration-150 hover:bg-fill-2 active:bg-fill-3 active:duration-0"
+            title={t(label)}
+            aria-label={t(label)}
+          >
+            <Icon size={13.5} />
+          </button>
+        ))}
+      </div>
+      <AnimatePresence>
+        {failed && (
+          <motion.span
+            initial={{ opacity: 0, y: -2 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="max-w-[180px] truncate rounded-full bg-red/15 px-2 py-0.5 text-caption text-red"
+            title={failed}
+          >
+            {failed}
+          </motion.span>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

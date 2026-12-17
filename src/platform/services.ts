@@ -589,6 +589,8 @@ export interface EnergyState {
   batterySaver: boolean;
   /** The fourth, purple Custom mode is available. */
   custom: boolean;
+  /** Windows Energy Saver is forcing efficiency over the selected mode. */
+  overridden: boolean;
 }
 
 export interface BatteryStatus {
@@ -622,7 +624,7 @@ const mockBluetoothPeers: BluetoothPeer[] = [
   { name: "WH-1000XM5", address: 1, connected: false },
   { name: "Phone", address: 2, connected: false },
 ];
-const mockEnergy: EnergyState = { saver: false, scheme: "balanced", plugged: true, batterySaver: false, custom: false };
+const mockEnergy: EnergyState = { saver: false, scheme: "balanced", plugged: true, batterySaver: false, custom: false, overridden: false };
 
 export function batteryStatus(): Promise<BatteryStatus> {
   if (isNative) return invoke<BatteryStatus>("battery_status");
@@ -856,6 +858,7 @@ export const systemControls = {
     if (isNative) return invoke<EnergyState>("energy_set", { mode });
     mockEnergy.saver = mode === "saver";
     mockEnergy.scheme = mode;
+    mockEnergy.overridden = false;
     return Promise.resolve({ ...mockEnergy });
   },
   glim: (): Promise<GlimState> => (isNative ? invoke<GlimState>("glim_get") : Promise.resolve({ ...mockGlim })),

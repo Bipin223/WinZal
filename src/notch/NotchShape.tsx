@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { animate, motion, useMotionValue, useTransform, type Transition } from "motion/react";
 import type { NotchGeometry } from "./geometry";
 import { ShapeHeight, ShapeWidth } from "./liveEdges";
@@ -41,6 +41,13 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
   const wPx = useTransform(w, snap);
   const hPx = useTransform(h, snap);
 
+  // True while the size/radius springs are in flight. The liquid backdrop blur
+  // is paused during that stretch (see .liquid-surface[data-moving]): re-blurring
+  // a growing, clipped layer every frame is the expensive part of opening while
+  // a game owns the GPU. The tint, rim and sheen stay unchanged, and the blur is
+  // back the moment the shape settles.
+  const [moving, setMoving] = useState(false);
+
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -54,7 +61,17 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
     // Motion's default rest threshold ended every spring with a visible ~0.25 px jump.
     const t = { ...transition, restDelta: 0.01, restSpeed: 0.1 };
     const controls = [animate(w, geometry.w, t), animate(h, geometry.h, t), animate(r, geometry.r, t), animate(ear, geometry.ear, t)];
-    return () => controls.forEach((c) => c.stop());
+    let alive = true;
+    setMoving(true);
+    // Restore the blur only after all four springs settle (or are stopped by
+    // the next retarget, whose effect keeps `moving` true).
+    void Promise.all(controls.map((c) => c.then(() => undefined, () => undefined))).then(() => {
+      if (alive) setMoving(false);
+    });
+    return () => {
+      alive = false;
+      controls.forEach((c) => c.stop());
+    };
   }, [geometry.w, geometry.h, geometry.r, geometry.ear, transition, w, h, r, ear]);
 
   useEffect(() => {
@@ -105,6 +122,7 @@ export function NotchShape({ geometry, transition, elevated, floating = false, l
       <motion.div
         // clip instead of hidden: no scroll container, so focus/scrollIntoView can't shift the content.
         className={`absolute inset-0 overflow-clip bg-notch ${liquid ? "liquid-surface" : ""}`}
+        data-moving={moving ? "true" : undefined}
         style={{
           borderTopLeftRadius: floating ? r : 0,
           borderTopRightRadius: floating ? r : 0,
